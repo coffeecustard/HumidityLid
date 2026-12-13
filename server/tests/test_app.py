@@ -159,7 +159,8 @@ class WriteEndpointTest(unittest.TestCase):
         self.assertEqual(self.count(), 2)
 
     def test_not_found_and_method(self):
-        self.assertEqual(self.request(path="/"), 404)
+        self.assertEqual(self.request(method="GET", path="/missing"), 404)
+        self.assertEqual(self.request(path="/"), 405)  # POST to a page
         self.assertEqual(self.request(method="GET"), 405)
 
     def test_empty_token_refused(self):

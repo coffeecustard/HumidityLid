@@ -83,3 +83,47 @@ def backup(db_path, backup_dir, keep=7, today=None):
     for old in names[:-keep] if keep > 0 else names:
         os.remove(os.path.join(backup_dir, old))
     return dest_path
+
+
+VALUE_COLUMNS = ("temperature", "humidity", "battery_pct", "battery_voltage")
+
+
+def latest_status(conn):
+    """Latest state per location.
+
+    A value can be missing in the newest reading (dropped at ingest), so each
+    value is taken from the newest reading that has it, with its own time.
+    Returns a list of dicts ordered by location.
+    """
+    result = []
+    for location, last_seen in conn.execute(
+        "SELECT location, MAX(ts) FROM readings GROUP BY location ORDER BY location"
+    ).fetchall():
+        entry = {"location": location, "last_seen": last_seen, "values": {}}
+        for column in VALUE_COLUMNS:
+            # column comes from the fixed tuple above, never from input.
+            row = conn.execute(
+                f"SELECT ts, {column} FROM readings "
+                f"WHERE location = ? AND {column} IS NOT NULL ORDER BY ts DESC LIMIT 1",
+                (location,),
+            ).fetchone()
+            entry["values"][column] = {"value": row[1], "ts": row[0]} if row else None
+        result.append(entry)
+    return result
+
+
+def readings_since(conn, location, since=None):
+    """Rows [ts, temperature, humidity, battery_pct, battery_voltage] in time order."""
+    if since is None:
+        cur = conn.execute(
+            "SELECT ts, temperature, humidity, battery_pct, battery_voltage FROM readings "
+            "WHERE location = ? ORDER BY ts",
+            (location,),
+        )
+    else:
+        cur = conn.execute(
+            "SELECT ts, temperature, humidity, battery_pct, battery_voltage FROM readings "
+            "WHERE location = ? AND ts >= ? ORDER BY ts",
+            (location, since),
+        )
+    return [list(row) for row in cur]

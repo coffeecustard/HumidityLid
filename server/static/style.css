@@ -1,0 +1,119 @@
+:root {
+  --bg: #f3f4f6;
+  --card: #ffffff;
+  --text: #111827;
+  --muted: #4b5563;
+  --border: #d1d5db;
+  --grid: #e5e7eb;
+  --button-active-bg: #111827;
+  --button-active-text: #ffffff;
+  --humidity: #1d5fd6;
+  --battery: #6b4fc0;
+  --watch: #c9a000;
+  --warning: #e8730c;
+  --critical: #d32f2f;
+  --slider: #e5e7eb;
+  --slider-handle: #4b5563;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1115;
+    --card: #1a1d23;
+    --text: #f3f4f6;
+    --muted: #9ca3af;
+    --border: #374151;
+    --grid: #2a2f38;
+    --button-active-bg: #f3f4f6;
+    --button-active-text: #111827;
+    --humidity: #5b9bff;
+    --battery: #a48bff;
+    --watch: #e3be2b;
+    --warning: #ff9440;
+    --critical: #ff5c5c;
+    --slider: #2a2f38;
+    --slider-handle: #9ca3af;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  padding: 16px;
+}
+
+.page-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  max-width: 1200px;
+  margin: 8px auto 16px;
+}
+
+h1 { font-size: 1.6rem; margin: 0; }
+h2 { font-size: 1.15rem; margin: 0 0 12px; }
+
+main {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: grid;
+  gap: 16px;
+}
+
+/* Grid items default to min-width: auto, which lets the chart canvas hold
+   the layout wider than a phone screen. */
+main > *, .card { min-width: 0; }
+
+.card {
+  background: var(--card);
+  border-radius: 20px;
+  padding: 20px;
+}
+
+.message { color: var(--muted); }
+
+.range-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.range-buttons button {
+  min-height: 44px;
+  min-width: 52px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.range-buttons button[aria-pressed="true"] {
+  background: var(--button-active-bg);
+  color: var(--button-active-text);
+  border-color: var(--button-active-bg);
+}
+
+.range-buttons button:focus-visible {
+  outline: 3px solid var(--humidity);
+  outline-offset: 2px;
+}
+
+.chart {
+  width: 100%;
+  height: 480px;
+  overflow: hidden;
+  /* Vertical swipes scroll the page; pinch and horizontal drags go to the chart. */
+  touch-action: pan-y;
+}
+
+.chart-empty { color: var(--muted); margin: 0; }
