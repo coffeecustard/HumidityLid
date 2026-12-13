@@ -14,6 +14,18 @@
   const PLOT_LEFT = 40;  // px, grid left edge (both panels and the slider)
   const PLOT_RIGHT = 12; // px, grid right margin
   const MIN_ZOOM_SPAN = 3600 * 1000; // do not zoom in past one hour
+  const REFRESH_MS = 5 * 60 * 1000;
+  const AGE_TICK_MS = 60 * 1000; // re-draw "x min ago" between refreshes
+  // Half-circle gauge in the status card's SVG (viewBox 0 0 300 172).
+  const GAUGE = { cx: 150, cy: 144, bandR: 138, trackR: 113, max: 30 };
+  const GAUGE_BANDS = [
+    { cls: "band-dry", from: 0, to: 15 },
+    { cls: "band-watch", from: 15, to: 18 },
+    { cls: "band-warning", from: 18, to: 20 },
+    { cls: "band-critical", from: 20, to: 30 },
+  ];
+  const BATTERY_FILL_WIDTH = 26; // px inside the battery icon at 100 %
+  const BATTERY_LOW_PCT = 20;
 
   // ---------- pure helpers (no DOM) ----------
 
@@ -67,12 +79,77 @@
     return [newStart, newStart + span];
   }
 
+  /** Humidity level as on the device: Dry < 15 <= Watch < 18 <= Warning < 20 <= Critical. */
+  function levelFor(humidity) {
+    if (humidity === null || humidity === undefined) return { key: "none", label: "No reading" };
+    if (humidity >= 20) return { key: "critical", label: "Critical" };
+    if (humidity >= 18) return { key: "warning", label: "Warning" };
+    if (humidity >= 15) return { key: "watch", label: "Watch" };
+    return { key: "dry", label: "Dry" };
+  }
+
+  /** "just now", "12 min ago", "5 h ago", "3 d ago". */
+  function formatAge(seconds) {
+    const s = Math.max(0, Math.floor(seconds));
+    if (s < 60) return "just now";
+    if (s < 3600) return Math.floor(s / 60) + " min ago";
+    if (s < 48 * 3600) return Math.floor(s / 3600) + " h ago";
+    return Math.floor(s / 86400) + " d ago";
+  }
+
+  /**
+   * SVG path for an arc of the half-circle gauge, from value `from` to `to`
+   * on a 0..max scale (0 on the left, max on the right). Values are clamped,
+   * so anything above max is pinned at the end.
+   */
+  function arcPath(cx, cy, r, from, to, max) {
+    const clamp = (v) => Math.min(max, Math.max(0, v));
+    const point = (v) => {
+      const angle = Math.PI * (1 - clamp(v) / max);
+      return [cx + r * Math.cos(angle), cy - r * Math.sin(angle)];
+    };
+    const [x1, y1] = point(from);
+    const [x2, y2] = point(to);
+    const f = (n) => Math.round(n * 100) / 100;
+    return "M " + f(x1) + " " + f(y1) + " A " + r + " " + r + " 0 0 1 " + f(x2) + " " + f(y2);
+  }
+
   function fmt(value, digits, unit) {
     return value === null || value === undefined ? "–" : value.toFixed(digits) + unit;
   }
 
+  /**
+   * Everything the status card shows for one /api/status location entry.
+   * now: server time in seconds; noDataHours: when the last reading counts as old.
+   */
+  function statusSummary(entry, now, noDataHours) {
+    const value = (name) => {
+      const v = entry.values && entry.values[name];
+      return v ? v.value : null;
+    };
+    const humidity = value("humidity");
+    const batteryRaw = value("battery_pct");
+    const battery = batteryRaw === null ? null : Math.min(100, Math.max(0, batteryRaw));
+    const ageSeconds = now - entry.last_seen;
+    const level = levelFor(humidity);
+    return {
+      humidity,
+      humidityText: fmt(humidity, 1, "%"),
+      level,
+      stale: ageSeconds > noDataHours * 3600,
+      ageText: "Last reading " + formatAge(ageSeconds),
+      battery,
+      batteryText: fmt(battery, 0, "%"),
+      batteryLow: battery !== null && battery < BATTERY_LOW_PCT,
+      voltageText: fmt(value("battery_voltage"), 2, " V"),
+      temperatureText: fmt(value("temperature"), 1, " °C"),
+    };
+  }
+
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { seriesData, nearestPoint, pinchWindow, fmt };
+    module.exports = {
+      seriesData, nearestPoint, pinchWindow, levelFor, formatAge, arcPath, fmt, statusSummary,
+    };
     return; // loaded by a test runner, not a browser
   }
 
@@ -238,7 +315,9 @@
 
   // ---------- page ----------
 
-  const views = []; // { location, el, chart, range, data }
+  const views = []; // { location, el, chart, range, data, bounds, entry }
+  let status = null; // last /api/status answer
+  let statusFetchedAt = 0; // Date.now() when it arrived
 
   async function getJSON(url) {
     const response = await fetch(url, { cache: "no-store" });
@@ -246,15 +325,28 @@
     return response.json();
   }
 
-  function render(view) {
+  /** The zoomed-in window as [startMs, endMs], or null when showing the whole range. */
+  function currentZoom(view) {
+    const option = view.chart.getOption();
+    const dz = option && option.dataZoom && option.dataZoom[0];
+    if (!dz || (dz.start <= 0 && dz.end >= 100)) return null;
+    return [dz.startValue, dz.endValue];
+  }
+
+  /** Draw the chart. keepZoom keeps a zoomed-in window (refresh, theme change). */
+  function render(view, keepZoom) {
     if (!view.data) return;
+    const zoom = keepZoom ? currentZoom(view) : null;
     const option = chartOption(view.data, view.range);
     view.bounds = [option.xAxis[0].min, option.xAxis[0].max];
     view.chart.setOption(option, { notMerge: true });
+    if (zoom) {
+      view.chart.dispatchAction({ type: "dataZoom", dataZoomIndex: 0, startValue: zoom[0], endValue: zoom[1] });
+    }
     view.el.querySelector(".chart-empty").hidden = view.data.points.length > 0;
   }
 
-  async function loadRange(view, rangeName) {
+  async function loadRange(view, rangeName, keepZoom) {
     view.range = rangeName;
     for (const b of view.el.querySelectorAll(".range-buttons button")) {
       b.setAttribute("aria-pressed", String(b.dataset.range === rangeName));
@@ -265,7 +357,7 @@
       const data = await getJSON(url);
       if (view.range !== rangeName) return; // a newer click won
       view.data = data;
-      render(view);
+      render(view, keepZoom);
     } catch (err) {
       console.error(err);
       const empty = view.el.querySelector(".chart-empty");
@@ -323,55 +415,150 @@
     chartEl.addEventListener("touchcancel", end, { capture: true });
   }
 
+  function setText(el, selector, text) {
+    el.querySelector(selector).textContent = text;
+  }
+
+  function drawStatus(view, now) {
+    const s = statusSummary(view.entry, now, status.no_data_hours);
+    const card = view.el.querySelector(".status-card");
+    card.classList.toggle("stale", s.stale);
+
+    const age = card.querySelector(".age");
+    age.textContent = s.ageText;
+    age.classList.toggle("stale", s.stale);
+    age.title = new Date(view.entry.last_seen * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+
+    const gauge = card.querySelector(".gauge");
+    gauge.setAttribute("class", "gauge level-" + s.level.key);
+    gauge.setAttribute("aria-label", "Humidity " + s.humidityText + ", " + s.level.label +
+      (s.stale ? ". This reading is old." : ""));
+    card.querySelector(".gauge-fill").setAttribute("d", s.humidity === null || s.humidity <= 0
+      ? ""
+      : arcPath(GAUGE.cx, GAUGE.cy, GAUGE.trackR, 0, s.humidity, GAUGE.max));
+    setText(card, ".gauge-value", s.humidityText);
+    setText(card, ".gauge-level", s.level.label);
+
+    const level = card.querySelector(".battery-level");
+    level.setAttribute("width", s.battery === null ? 0 : (BATTERY_FILL_WIDTH * s.battery) / 100);
+    level.classList.toggle("low", s.batteryLow);
+    setText(card, ".battery-pct", s.batteryText);
+    setText(card, ".battery-voltage", s.voltageText);
+    setText(card, ".temperature", s.temperatureText);
+  }
+
+  /** Server time now, estimated from the last status answer. */
+  function serverNow() {
+    return status.now + (Date.now() - statusFetchedAt) / 1000;
+  }
+
   function addLocation(container, location) {
     const tpl = document.getElementById("location-template");
     const el = tpl.content.firstElementChild.cloneNode(true);
     el.querySelector(".location-name").textContent = location;
+    for (const band of GAUGE_BANDS) {
+      el.querySelector("." + band.cls).setAttribute("d",
+        arcPath(GAUGE.cx, GAUGE.cy, GAUGE.bandR, band.from, band.to, GAUGE.max));
+    }
+    el.querySelector(".gauge-track").setAttribute("d",
+      arcPath(GAUGE.cx, GAUGE.cy, GAUGE.trackR, 0, GAUGE.max, GAUGE.max));
     container.appendChild(el);
 
     const chartEl = el.querySelector(".chart");
+    chartEl.setAttribute("aria-label", "Humidity and battery over time, " + location);
     const chart = echarts.init(chartEl, null, { renderer: "canvas" });
-    const view = { location, el, chart, range: DEFAULT_RANGE, data: null, bounds: null };
+    const view = { location, el, chart, range: DEFAULT_RANGE, data: null, bounds: null, entry: null };
     views.push(view);
     attachPinch(view, chartEl);
 
     el.querySelector(".range-buttons").addEventListener("click", (event) => {
       const button = event.target.closest("button[data-range]");
-      if (button) loadRange(view, button.dataset.range);
+      if (button) loadRange(view, button.dataset.range, false);
     });
     new ResizeObserver(() => chart.resize()).observe(chartEl);
-    loadRange(view, DEFAULT_RANGE);
+    loadRange(view, DEFAULT_RANGE, false);
+    return view;
   }
 
-  async function start() {
+  function showMessage(container, text) {
+    container.replaceChildren();
+    const p = document.createElement("p");
+    p.className = "message";
+    p.textContent = text;
+    container.appendChild(p);
+  }
+
+  function timeText(ms) {
+    return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
+  let refreshing = false;
+
+  /** Fetch /api/status, update every status card and reload every chart. */
+  async function refresh() {
+    if (refreshing) return;
+    refreshing = true;
     const container = document.getElementById("locations");
-    let status;
+    const updated = document.getElementById("updated");
     try {
-      status = await getJSON("api/status");
-    } catch (err) {
-      console.error(err);
-      container.innerHTML = "";
-      const p = document.createElement("p");
-      p.className = "message";
-      p.textContent = "Could not reach the dashboard server.";
-      container.appendChild(p);
-      return;
+      let answer;
+      try {
+        answer = await getJSON("api/status");
+      } catch (err) {
+        console.error(err);
+        updated.classList.add("failed");
+        if (views.length) {
+          updated.textContent = "Could not reach the server. Last update " + timeText(statusFetchedAt);
+        } else {
+          updated.textContent = "";
+          showMessage(container, "Could not reach the dashboard server. Trying again in 5 minutes.");
+        }
+        return;
+      }
+      status = answer;
+      statusFetchedAt = Date.now();
+      updated.classList.remove("failed");
+      updated.textContent = "Updated " + timeText(statusFetchedAt);
+
+      if (!status.locations.length) {
+        if (!views.length) {
+          container.replaceChildren(document.getElementById("empty-template").content.cloneNode(true));
+        }
+        return;
+      }
+      if (!views.length) container.replaceChildren();
+      for (const entry of status.locations) {
+        let view = views.find((v) => v.location === entry.location);
+        if (view) {
+          view.entry = entry;
+          drawStatus(view, status.now);
+          loadRange(view, view.range, true);
+        } else {
+          view = addLocation(container, entry.location);
+          view.entry = entry;
+          drawStatus(view, status.now);
+        }
+      }
+    } finally {
+      refreshing = false;
     }
-    container.innerHTML = "";
-    if (!status.locations.length) {
-      const p = document.createElement("p");
-      p.className = "message";
-      p.textContent = "No readings yet. The page fills in after the first reading from the sensor.";
-      container.appendChild(p);
-      return;
-    }
-    for (const loc of status.locations) addLocation(container, loc.location);
   }
 
   // Follow the system light/dark setting.
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
-    for (const view of views) render(view);
+    for (const view of views) render(view, true);
   });
 
-  start();
+  // Every 5 minutes while visible, and at once when the page is shown again.
+  setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && Date.now() - statusFetchedAt > AGE_TICK_MS) refresh();
+  });
+  setInterval(() => {
+    if (document.hidden || !status) return;
+    const now = serverNow();
+    for (const view of views) if (view.entry) drawStatus(view, now);
+  }, AGE_TICK_MS);
+
+  refresh();
 })();

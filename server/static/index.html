@@ -4,7 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f3f4f6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
   <title>HumidityLid</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
   <script src="vendor/echarts/echarts.min.js" defer></script>
   <script src="app.js" defer></script>
@@ -12,15 +17,59 @@
 <body>
   <header class="page-header">
     <h1>HumidityLid</h1>
+    <p class="updated" id="updated" aria-live="polite"></p>
   </header>
-  <main id="locations" aria-live="polite">
+  <main id="locations">
     <p class="message">Loading…</p>
   </main>
 
+  <template id="empty-template">
+    <div class="card empty-card">
+      <h2>No readings yet</h2>
+      <p>The page fills in after the first reading arrives from the sensor. It checks again every 5 minutes.</p>
+    </div>
+  </template>
+
   <template id="location-template">
     <section class="location">
+      <div class="card status-card">
+        <div class="status-head">
+          <h2 class="location-name"></h2>
+          <p class="age"></p>
+        </div>
+        <svg class="gauge" viewBox="0 0 300 172" role="img">
+          <g class="gauge-bands" fill="none" stroke-width="5">
+            <path class="band band-dry"></path>
+            <path class="band band-watch"></path>
+            <path class="band band-warning"></path>
+            <path class="band band-critical"></path>
+          </g>
+          <path class="gauge-track" fill="none" stroke-width="30"></path>
+          <path class="gauge-fill" fill="none" stroke-width="30"></path>
+          <text class="gauge-value" x="150" y="124" text-anchor="middle"></text>
+          <text class="gauge-level" x="150" y="162" text-anchor="middle"></text>
+        </svg>
+        <div class="stats">
+          <div class="stat stat-battery">
+            <svg class="battery-icon" viewBox="0 0 40 22" aria-hidden="true">
+              <rect class="battery-body" x="1.5" y="1.5" width="33" height="19" rx="4" fill="none" stroke-width="3"></rect>
+              <rect class="battery-tip" x="36" y="7" width="3" height="8" rx="1"></rect>
+              <rect class="battery-level" x="5" y="5" width="0" height="12" rx="1.5"></rect>
+            </svg>
+            <div>
+              <p class="stat-value battery-pct"></p>
+              <p class="stat-label battery-voltage"></p>
+            </div>
+          </div>
+          <div class="stat">
+            <div>
+              <p class="stat-value temperature"></p>
+              <p class="stat-label">Temperature</p>
+            </div>
+          </div>
+        </div>
+      </div>
       <div class="card chart-card">
-        <h2 class="location-name"></h2>
         <div class="range-buttons" role="group" aria-label="Time range">
           <button type="button" data-range="24h">24h</button>
           <button type="button" data-range="7d">7d</button>
@@ -28,7 +77,7 @@
           <button type="button" data-range="1y">1y</button>
           <button type="button" data-range="all">All</button>
         </div>
-        <div class="chart" role="img" aria-label="Humidity and battery over time"></div>
+        <div class="chart" role="img"></div>
         <p class="chart-empty" hidden>No readings in this range.</p>
       </div>
     </section>

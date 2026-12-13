@@ -215,7 +215,8 @@ class StaticTest(unittest.TestCase):
         files = app.scan_static(app.STATIC_DIR)
         for path in ("/", "/index.html", "/app.js", "/style.css",
                      "/vendor/echarts/echarts.min.js", "/vendor/echarts/LICENSE",
-                     "/vendor/echarts/NOTICE"):
+                     "/vendor/echarts/NOTICE", "/manifest.webmanifest", "/icons/icon.svg",
+                     "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png"):
             self.assertIn(path, files)
 
 
