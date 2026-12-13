@@ -54,6 +54,29 @@ def _parse_number(text):
     return None  # nan, inf, strings, booleans, empty
 
 
+def clean_values(fields):
+    """Validate the four measurement fields from a {name: text} dict.
+
+    Returns ({name: float | None}, problems). A missing, unreadable or
+    out-of-range value becomes None and is named in problems.
+    """
+    values, problems = {}, []
+    for name, (lo, hi) in RANGES.items():
+        value = None
+        text = fields.get(name)
+        if text is None or text == "":
+            problems.append(f"missing {name}")
+        else:
+            value = _parse_number(text)
+            if value is None:
+                problems.append(f"unreadable {name}")
+            elif not lo <= value <= hi:
+                problems.append(f"{name} out of range")
+                value = None
+        values[name] = value
+    return values, problems
+
+
 def parse_line(line):
     """Parse one line of InfluxDB line protocol as the firmware sends it.
 
@@ -97,19 +120,7 @@ def parse_line_reason(line):
         if sep:
             fields[key] = value
 
-    values, problems = {}, []
-    for name, (lo, hi) in RANGES.items():
-        value = None
-        if name not in fields:
-            problems.append(f"missing {name}")
-        else:
-            value = _parse_number(fields[name])
-            if value is None:
-                problems.append(f"unreadable {name}")
-            elif not lo <= value <= hi:
-                problems.append(f"{name} out of range")
-                value = None
-        values[name] = value
+    values, problems = clean_values(fields)
 
     if all(v is None for v in values.values()):
         return None, problems + ["no readable values"]
