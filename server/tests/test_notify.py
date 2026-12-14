@@ -316,6 +316,20 @@ class BackupTest(CheckerTestBase):
         self.assertEqual(self.ntfy.titles(), ["No data from bucket"])
 
 
+class NotificationsOffTest(CheckerTestBase):
+    def test_backup_only_without_send(self):
+        checker = notify.Checker(self.db_path, None, 24, SUN, (18, 0),
+                                 backup_dir=self.backups, tz=TZ)
+        self.add(NOW - 3 * DAY)  # stale: would alert if notifications were on
+        checker.run_once(NOW)
+        checker.run_once(NOW + 2 * DAY)  # past a weekly slot
+        self.assertEqual(sorted(os.listdir(self.backups)),
+                         ["humiditylid-20261213.db", "humiditylid-20261215.db"])
+        self.assertEqual(self.ntfy.sent, [])
+        self.assertIsNone(self.state(notify.NO_DATA_PREFIX + "bucket"))
+        self.assertIsNone(self.state(notify.WEEKLY_KEY))
+
+
 class FakeNtfyServer:
     """A real HTTP server on localhost that records what an ntfy server would get."""
 
@@ -416,7 +430,35 @@ class SettingsTest(unittest.TestCase):
                 with self.assertRaises(notify.SettingsError):
                     notify.parse_settings(dict(good, **change))
 
-    def test_main_refuses_without_ntfy(self):
+    def test_both_empty_turns_notifications_off(self):
+        for env in ({}, {"NTFY_HOST": "", "NTFY_TOPIC": " "}):
+            with self.subTest(env=env):
+                s = notify.parse_settings(dict(env, WEEKLY_DAY="mon"))
+                self.assertEqual(s, {"ntfy_url": None, "weekly_day": 0, "weekly_time": (18, 0)})
+        with self.assertRaises(notify.SettingsError):
+            notify.parse_settings({"WEEKLY_TIME": "6pm"})  # still validated
+
+    def test_only_one_set_is_refused(self):
+        for env in ({"NTFY_HOST": "http://h"}, {"NTFY_TOPIC": "t"},
+                    {"NTFY_HOST": "", "NTFY_TOPIC": "t"}):
+            with self.subTest(env=env):
+                with self.assertRaisesRegex(notify.SettingsError, "leave both empty"):
+                    notify.parse_settings(env)
+
+    def test_main_without_ntfy_runs_with_notifications_off(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {"WRITE_TOKEN": "x", "DB_PATH": os.path.join(tmp, "t.db"),
+                   "NTFY_HOST": "", "NTFY_TOPIC": ""}
+            with mock.patch.dict(os.environ, env), \
+                    mock.patch.object(notify, "start_thread") as start, \
+                    mock.patch.dict(sys.modules, {"waitress": mock.MagicMock()}):
+                with self.assertLogs("humiditylid", "INFO") as logs:
+                    self.assertEqual(app.main([]), 0)
+                sys.modules["waitress"].serve.assert_called_once()
+        self.assertIsNone(start.call_args[0][0].send)
+        self.assertIn("ntfy not configured; notifications off", "".join(logs.output))
+
+    def test_main_refuses_with_only_one_ntfy_setting(self):
         with tempfile.TemporaryDirectory() as tmp:
             env = {"WRITE_TOKEN": "x", "DB_PATH": os.path.join(tmp, "t.db"),
                    "NTFY_HOST": "", "NTFY_TOPIC": "t"}
