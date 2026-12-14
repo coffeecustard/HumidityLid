@@ -25,6 +25,7 @@ import urllib.error
 import urllib.request
 
 import db
+import readings
 
 log = logging.getLogger("humiditylid.notify")
 
@@ -33,8 +34,8 @@ NTFY_TIMEOUT = 10
 BACKUP_KEEP = 7
 
 # Weekly "All good" needs every location below this humidity and, if it reports
-# a battery, above this battery.
-GOOD_HUMIDITY_BELOW = 15
+# a battery, above this battery. The humidity limit is where "Dry" ends.
+GOOD_HUMIDITY_BELOW = readings.HUMIDITY_LEVELS[1]["from"]
 GOOD_BATTERY_ABOVE = 30
 
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")

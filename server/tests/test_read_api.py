@@ -15,6 +15,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import app  # noqa: E402
 import db  # noqa: E402
+import notify  # noqa: E402
+import readings  # noqa: E402
 from readings import Reading  # noqa: E402
 
 NOW = 1797148800  # 2026-12-13 08:00 UTC
@@ -66,7 +68,14 @@ class ReadApiTest(unittest.TestCase):
     def test_status_empty(self):
         status, data = self.client.json("/api/status")
         self.assertEqual(status, 200)
-        self.assertEqual(data, {"now": NOW, "no_data_hours": 24, "locations": []})
+        self.assertEqual(data, {"now": NOW, "no_data_hours": 24,
+                                "humidity_levels": readings.HUMIDITY_LEVELS, "locations": []})
+
+    def test_status_humidity_levels(self):
+        _, data = self.client.json("/api/status")
+        self.assertEqual([(lv["key"], lv["from"]) for lv in data["humidity_levels"]],
+                         [("dry", 0), ("watch", 15), ("warning", 18), ("critical", 20)])
+        self.assertEqual(notify.GOOD_HUMIDITY_BELOW, 15)
 
     def test_status_latest_per_location_and_value(self):
         self.insert(

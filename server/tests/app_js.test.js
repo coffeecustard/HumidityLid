@@ -5,11 +5,32 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const app = require(path.join(__dirname, "..", "static", "app.js"));
 
-test("levelFor uses the device thresholds", () => {
-  const cases = [[null, "none"], [0, "dry"], [14.9, "dry"], [15, "watch"], [17.9, "watch"],
-    [18, "warning"], [19.9, "warning"], [20, "critical"], [45, "critical"]];
-  for (const [h, key] of cases) assert.equal(app.levelFor(h).key, key, String(h));
-  assert.equal(app.levelFor(12.4).label, "Dry");
+// As served in /api/status humidity_levels (readings.HUMIDITY_LEVELS).
+const LEVELS = [
+  { key: "dry", label: "Dry", from: 0 },
+  { key: "watch", label: "Watch", from: 15 },
+  { key: "warning", label: "Warning", from: 18 },
+  { key: "critical", label: "Critical", from: 20 },
+];
+
+test("levelFor uses the levels it is given", () => {
+  const cases = [[null, "none"], [undefined, "none"], [0, "dry"], [14.9, "dry"], [15, "watch"],
+    [17.9, "watch"], [18, "warning"], [19.9, "warning"], [20, "critical"], [45, "critical"]];
+  for (const [h, key] of cases) assert.equal(app.levelFor(h, LEVELS).key, key, String(h));
+  assert.equal(app.levelFor(12.4, LEVELS).label, "Dry");
+  assert.equal(app.levelFor(null, LEVELS).label, "No reading");
+  const shifted = LEVELS.map((l) => Object.assign({}, l, { from: l.from && l.from + 5 }));
+  assert.equal(app.levelFor(19, shifted).key, "dry");
+  assert.equal(app.levelFor(21, shifted).key, "watch");
+});
+
+test("gaugeBands runs each level up to the next, the last up to max", () => {
+  assert.deepEqual(app.gaugeBands(LEVELS, 30), [
+    { key: "dry", from: 0, to: 15 },
+    { key: "watch", from: 15, to: 18 },
+    { key: "warning", from: 18, to: 20 },
+    { key: "critical", from: 20, to: 30 },
+  ]);
 });
 
 test("formatAge", () => {
@@ -72,7 +93,7 @@ const v = (value) => ({ value, ts: 0 });
 test("statusSummary formats a normal reading", () => {
   const s = app.statusSummary(entry(1000, {
     humidity: v(12.44), temperature: v(21.26), battery_pct: v(71.4), battery_voltage: v(3.891),
-  }), 1000 + 2 * 3600, 24);
+  }), 1000 + 2 * 3600, 24, LEVELS);
   assert.equal(s.humidityText, "12.4%");
   assert.equal(s.level.key, "dry");
   assert.equal(s.stale, false);
@@ -85,20 +106,20 @@ test("statusSummary formats a normal reading", () => {
 
 test("statusSummary flags old readings after NO_DATA_HOURS", () => {
   const values = { humidity: v(16) };
-  assert.equal(app.statusSummary(entry(0, values), 24 * 3600, 24).stale, false);
-  assert.equal(app.statusSummary(entry(0, values), 24 * 3600 + 1, 24).stale, true);
-  assert.equal(app.statusSummary(entry(0, values), 7 * 3600, 6).stale, true);
+  assert.equal(app.statusSummary(entry(0, values), 24 * 3600, 24, LEVELS).stale, false);
+  assert.equal(app.statusSummary(entry(0, values), 24 * 3600 + 1, 24, LEVELS).stale, true);
+  assert.equal(app.statusSummary(entry(0, values), 7 * 3600, 6, LEVELS).stale, true);
 });
 
 test("statusSummary caps battery at 100 and handles missing values", () => {
   const s = app.statusSummary(entry(0, {
     humidity: null, temperature: null, battery_pct: v(108), battery_voltage: null,
-  }), 0, 24);
+  }), 0, 24, LEVELS);
   assert.equal(s.batteryText, "100%");
   assert.equal(s.battery, 100);
   assert.equal(s.humidityText, "–");
   assert.equal(s.level.key, "none");
   assert.equal(s.voltageText, "–");
   assert.equal(s.temperatureText, "–");
-  assert.equal(app.statusSummary(entry(0, { battery_pct: v(12) }), 0, 24).batteryLow, true);
+  assert.equal(app.statusSummary(entry(0, { battery_pct: v(12) }), 0, 24, LEVELS).batteryLow, true);
 });
