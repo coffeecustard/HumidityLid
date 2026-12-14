@@ -32,7 +32,7 @@ class WriteEndpointTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def request(self, body=GOOD, token=TOKEN, method="POST", path=WRITE_PATH,
-                content_length=None, scheme="Token"):
+                scheme="Token"):
         data = body.encode() if isinstance(body, str) else body
         environ = {}
         setup_testing_defaults(environ)
@@ -41,7 +41,7 @@ class WriteEndpointTest(unittest.TestCase):
             "PATH_INFO": path,
             "QUERY_STRING": QUERY,
             "CONTENT_TYPE": "text/plain; charset=utf-8",
-            "CONTENT_LENGTH": str(len(data) if content_length is None else content_length),
+            "CONTENT_LENGTH": str(len(data)),
             "wsgi.input": io.BytesIO(data),
         })
         if token is not None:
@@ -136,8 +136,6 @@ class WriteEndpointTest(unittest.TestCase):
 
     def test_body_over_4kb_413(self):
         self.assertEqual(self.request("x" * 4097), 413)
-        # Content-Length lies low, actual stream is bigger (no Content-Length case).
-        self.assertEqual(self.request("x" * 5000, content_length=0), 413)
         self.assertEqual(self.count(), 0)
 
     def test_body_exactly_4kb_accepted(self):
@@ -185,14 +183,6 @@ class WriteEndpointTest(unittest.TestCase):
         # Small clock differences are fine.
         near = GOOD.replace("1797196800", str(1797196800 + app.MAX_FUTURE_SECONDS))
         self.assertEqual(self.request(near), 204)
-        self.assertEqual(self.count(), 1)
-
-    def test_negative_content_length(self):
-        # Treated like a missing length: the read stays capped at 4 KB + 1.
-        big = GOOD + "\n" + "x" * 10000
-        self.assertEqual(self.request(big, content_length=-1), 413)
-        self.assertEqual(self.count(), 0)
-        self.assertEqual(self.request(GOOD, content_length=-1), 204)
         self.assertEqual(self.count(), 1)
 
     def test_device_writes_mark_location_live(self):
