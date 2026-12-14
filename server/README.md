@@ -204,7 +204,5 @@ plain JavaScript and the vendored Apache ECharts.
 cd server
 python3 -m unittest discover -s tests -v      # Python tests
 node --test tests/*.test.mjs                  # page helper tests (Node.js, no npm)
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-PYTHON=.venv/bin/python bash tests/curl_ingest.sh    # end-to-end ingest checks
 python3 tests/demo_data.py /tmp/hl-demo.db           # synthetic readings to try the page
 ```

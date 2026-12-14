@@ -149,6 +149,9 @@ class WriteEndpointTest(unittest.TestCase):
                                side_effect=sqlite3.OperationalError("disk I/O error")):
             self.assertEqual(self.request(), 500)
         self.assertEqual(self.count(), 0)
+        # The device keeps the reading and retries; once the database is back it is stored.
+        self.assertEqual(self.request(), 204)
+        self.assertEqual(self.count(), 1)
 
     def test_database_missing_500(self):
         broken = app.make_app(TOKEN, os.path.join(self.tmp.name, "nope", "x.db"))

@@ -45,12 +45,6 @@ jobs:
       - name: Page helper tests (Node)
         run: node --test tests/*.test.mjs
 
-      - name: Ingest acceptance tests (curl, real server)
-        run: |
-          python -m venv .venv
-          .venv/bin/pip install -r requirements.txt
-          PYTHON=.venv/bin/python bash tests/curl_ingest.sh
-
   image:
     runs-on: ubuntu-latest
     needs: test
@@ -99,6 +93,10 @@ jobs:
           code="$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:18087/api/v2/write \
             -H "Authorization: Token wrong" --data-binary x)"
           [ "$code" = 401 ] || { echo "bad token returned $code"; exit 1; }
+          # waitress's own body cap (max_request_body_size); the unit tests bypass waitress.
+          code="$(head -c 4097 /dev/zero | tr '\0' x | curl -s -o /dev/null -w '%{http_code}' -X POST \
+            http://127.0.0.1:18087/api/v2/write -H "Authorization: Token ci-token" --data-binary @-)"
+          [ "$code" = 413 ] || { echo "4097-byte body returned $code"; exit 1; }
           curl -fs http://127.0.0.1:18087/api/status | grep -q '"location": *"bucket"'
           curl -fs -o /dev/null http://127.0.0.1:18087/
 
