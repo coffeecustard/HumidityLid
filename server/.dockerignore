@@ -4,5 +4,6 @@
 !app.py
 !db.py
 !notify.py
+!readings.py
 !import_influx.py
 !static
