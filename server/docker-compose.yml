@@ -21,9 +21,6 @@ services:
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"
     env_file: .env
-    environment:
-      DB_PATH: /data/humiditylid.db
-      TZ: ${TZ:-America/Detroit}
     ports:
       - "${HOST_PORT:-8087}:8080"
     volumes:
@@ -35,7 +32,7 @@ services:
     command: serve
     restart: unless-stopped
     environment:
-      TZ: ${TZ:-America/Detroit}
+      TZ: ${TZ}
     ports:
       - "${NTFY_PORT:-8088}:80"
     volumes:

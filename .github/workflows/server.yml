@@ -72,7 +72,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/data"
           chmod 777 "$RUNNER_TEMP/data"
           docker run -d --name dashboard -p 18087:8080 \
-            -e WRITE_TOKEN=ci-token \
+            -e WRITE_TOKEN=ci-token -e TZ=America/Detroit \
             -e NTFY_HOST=http://127.0.0.1:9 -e NTFY_TOPIC=ci \
             -v "$RUNNER_TEMP/data:/data" \
             humiditylid-dashboard:ci
