@@ -46,9 +46,15 @@ def init_db(path):
         conn.close()
 
 
-def insert_reading(conn, r):
+LIVE_PREFIX = "live:"
+
+
+def insert_reading(conn, r, live=False):
     """Insert one reading. Returns True if stored, False if it was a duplicate.
 
+    live=True (readings from the device, not the import) also marks the
+    location as live in notify_state, in the same transaction: no-data alerts
+    start only once a location has written to the dashboard itself.
     Commits before returning, so a True/False result means the data is durable.
     """
     cur = conn.execute(
@@ -57,8 +63,24 @@ def insert_reading(conn, r):
         "VALUES (?, ?, ?, ?, ?, ?)",
         (r.location, r.ts, r.temperature, r.humidity, r.battery_pct, r.battery_voltage),
     )
+    stored = cur.rowcount == 1
+    if live:
+        conn.execute(
+            "INSERT OR IGNORE INTO notify_state (key, value) VALUES (?, '1')",
+            (LIVE_PREFIX + r.location,),
+        )
     conn.commit()
-    return cur.rowcount == 1
+    return stored
+
+
+def live_locations(conn):
+    """Locations that have sent at least one reading to the dashboard itself."""
+    return {
+        key[len(LIVE_PREFIX):]
+        for (key,) in conn.execute(
+            "SELECT key FROM notify_state WHERE key LIKE ?", (LIVE_PREFIX + "%",)
+        )
+    }
 
 
 def get_state(conn, key):
@@ -86,6 +108,11 @@ def backup(db_path, backup_dir, keep=7, today=None):
     os.makedirs(backup_dir, exist_ok=True)
     dest_path = os.path.join(backup_dir, f"{BACKUP_PREFIX}{today:%Y%m%d}{BACKUP_SUFFIX}")
     tmp_path = dest_path + ".tmp"
+    # A run that was killed part-way can leave a torn temp file behind;
+    # backing up into it would fail every time after that.
+    for leftover in (tmp_path, tmp_path + "-journal"):
+        if os.path.exists(leftover):
+            os.remove(leftover)
 
     src = connect(db_path)
     try:

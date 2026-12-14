@@ -33,6 +33,9 @@ MAX_BODY_BYTES = 4096
 DEFAULT_DB_PATH = "/data/humiditylid.db"
 DEFAULT_PORT = 8080
 DEFAULT_NO_DATA_HOURS = 24
+# Readings dated further ahead of the server clock are dropped: one bad
+# timestamp would otherwise stay "last seen" and silence no-data alerts.
+MAX_FUTURE_SECONDS = 600
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 
 # range name -> seconds back from now (None = all)
@@ -227,6 +230,8 @@ def _read_body(environ):
         length = int(environ.get("CONTENT_LENGTH") or 0)
     except ValueError:
         length = 0
+    if length < 0:
+        length = 0
     if length > MAX_BODY_BYTES:
         return None
     stream = environ["wsgi.input"]
@@ -262,6 +267,9 @@ def make_app(token, db_path, no_data_hours=DEFAULT_NO_DATA_HOURS, static_dir=STA
                 if problems:
                     log.warning("dropped values (%s), stored the rest: %r",
                                 "; ".join(problems), line[:200])
+                if reading.ts > clock() + MAX_FUTURE_SECONDS:
+                    log.warning("dropped reading (timestamp in the future): %r", line[:200])
+                    continue
                 readings.append(reading)
 
         if readings:
@@ -269,7 +277,7 @@ def make_app(token, db_path, no_data_hours=DEFAULT_NO_DATA_HOURS, static_dir=STA
                 conn = db.connect(db_path)
                 try:
                     for reading in readings:
-                        if not db.insert_reading(conn, reading):
+                        if not db.insert_reading(conn, reading, live=True):
                             log.info("duplicate ignored: %s %d", reading.location, reading.ts)
                 finally:
                     conn.close()

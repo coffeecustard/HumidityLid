@@ -163,6 +163,35 @@ class WriteEndpointTest(unittest.TestCase):
         self.assertEqual(self.request(path="/"), 405)  # POST to a page
         self.assertEqual(self.request(method="GET"), 405)
 
+    def test_future_timestamp_dropped(self):
+        clocked = app.make_app(TOKEN, self.db_path, clock=lambda: 1797196800)
+        self.app = clocked
+        ahead = GOOD.replace("1797196800", str(1797196800 + app.MAX_FUTURE_SECONDS + 1))
+        with self.assertLogs("humiditylid", "WARNING"):
+            self.assertEqual(self.request(ahead), 204)
+        self.assertEqual(self.count(), 0)
+        # Small clock differences are fine.
+        near = GOOD.replace("1797196800", str(1797196800 + app.MAX_FUTURE_SECONDS))
+        self.assertEqual(self.request(near), 204)
+        self.assertEqual(self.count(), 1)
+
+    def test_negative_content_length(self):
+        # Treated like a missing length: the read stays capped at 4 KB + 1.
+        big = GOOD + "\n" + "x" * 10000
+        self.assertEqual(self.request(big, content_length=-1), 413)
+        self.assertEqual(self.count(), 0)
+        self.assertEqual(self.request(GOOD, content_length=-1), 204)
+        self.assertEqual(self.count(), 1)
+
+    def test_device_writes_mark_location_live(self):
+        self.assertEqual(self.request(), 204)
+        self.assertEqual(self.request(), 204)  # duplicate keeps it live
+        conn = db.connect(self.db_path)
+        try:
+            self.assertEqual(db.live_locations(conn), {"bucket"})
+        finally:
+            conn.close()
+
     def test_empty_token_refused(self):
         with self.assertRaises(ValueError):
             app.make_app("", self.db_path)

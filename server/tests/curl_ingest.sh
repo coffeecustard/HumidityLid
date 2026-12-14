@@ -67,7 +67,7 @@ check "Bad token -> 401"                             401 "$(post "wrong-token" "
 check "Missing token -> 401"                         401 "$(post "" "${GOOD/1797196800/1797198600}")" 1
 # Unreadable or out-of-range values (including nan): only the bad values are dropped.
 # Each uses its own timestamp so we can see the rest of the reading is stored.
-T=1797300000
+T=1797100000
 bad() {  # bad <name> <search> <replace> <expected stored row>
   T=$((T + 1))
   local before; before="$(rows)"
@@ -87,10 +87,11 @@ bad "3 bad values -> 204, humidity kept"             'temperature=21.30,humidity
                                                      'temperature=nan,humidity=12.40,battery_pct=nan,battery_voltage=9.99' "None|12.4|None|None"
 # Nothing storable: whole line dropped
 N="$(rows)"
-check "all 4 values nan -> 204, dropped"             204 "$(post "$TOKEN" "environment,location=bucket temperature=nan,humidity=nan,battery_pct=nan,battery_voltage=nan 1797399999")" "$N"
+check "all 4 values nan -> 204, dropped"             204 "$(post "$TOKEN" "environment,location=bucket temperature=nan,humidity=nan,battery_pct=nan,battery_voltage=nan 1797099999")" "$N"
 check "bad location -> 204, dropped"                 204 "$(post "$TOKEN" "${GOOD/location=bucket/location=a.b}")" "$N"
 check "garbage body -> 204, dropped"                 204 "$(post "$TOKEN" "this is not line protocol")" "$N"
 check "empty body -> 204"                            204 "$(post "$TOKEN" "")" "$N"
+check "timestamp a day ahead -> 204, dropped"        204 "$(post "$TOKEN" "${GOOD/1797196800/$(( $(date +%s) + 86400 ))}")" "$N"
 # Body over 4 KB
 head -c 4097 /dev/zero | tr '\0' 'x' > "$WORK/big.txt"
 check "Body 4097 bytes -> 413"                       413 "$(post "$TOKEN" "@$WORK/big.txt")" "$N"

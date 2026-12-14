@@ -65,10 +65,11 @@ class CheckerTestBase(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def add(self, ts, location="bucket", humidity=12.4, battery=71.0):
+    def add(self, ts, location="bucket", humidity=12.4, battery=71.0, live=True):
+        """Store a reading as the device would (live) or as the import does."""
         conn = db.connect(self.db_path)
         try:
-            db.insert_reading(conn, app.Reading(location, ts, 21.3, humidity, battery, 3.89))
+            db.insert_reading(conn, app.Reading(location, ts, 21.3, humidity, battery, 3.89), live=live)
         finally:
             conn.close()
 
@@ -141,12 +142,12 @@ class NoDataTest(CheckerTestBase):
     def test_imported_old_data_sends_nothing(self):
         # As after the InfluxDB import: history that ended long ago.
         for i in range(10):
-            self.add(NOW - 400 * DAY + i * HOUR, "old-box")
+            self.add(NOW - 400 * DAY + i * HOUR, "old-box", live=False)
         self.checker.run_once(NOW)
         self.checker.run_once(NOW + HOUR)
         self.assertEqual(self.ntfy.alerts(), [])
         # More old rows (a second import run) still send nothing.
-        self.add(NOW - 300 * DAY, "old-box")
+        self.add(NOW - 300 * DAY, "old-box", live=False)
         self.checker.run_once(NOW + 2 * HOUR)
         self.assertEqual(self.ntfy.alerts(), [])
         # The device coming back is quiet too (no alert was ever sent), but a
@@ -156,6 +157,23 @@ class NoDataTest(CheckerTestBase):
         self.assertEqual(self.ntfy.alerts(), [])
         self.checker.run_once(NOW + 28 * HOUR)
         self.assertEqual(self.ntfy.titles(), ["No data from old-box"])
+
+    def test_cutover_gap_after_import_sends_nothing(self):
+        # README cutover: dashboard running, recent history imported, but the
+        # device keeps writing to InfluxDB for days before HOST_PORT moves.
+        for i in range(48):
+            self.add(NOW - i * HOUR, "bucket", live=False)
+        for hours in (0, 25, 48, 72, 96):
+            self.checker.run_once(NOW + hours * HOUR)
+        # A second import run with newer InfluxDB rows changes nothing either.
+        self.add(NOW + 90 * HOUR, "bucket", live=False)
+        self.checker.run_once(NOW + 120 * HOUR)
+        self.assertEqual(self.ntfy.alerts(), [])
+        # After cutover the device writes here; from then on outages alert.
+        self.add(NOW + 121 * HOUR, "bucket")
+        self.checker.run_once(NOW + 121 * HOUR)
+        self.checker.run_once(NOW + 146 * HOUR)
+        self.assertEqual(self.ntfy.titles(), ["No data from bucket"])
 
     def test_check_does_not_touch_readings(self):
         self.add(NOW)
@@ -235,6 +253,20 @@ class WeeklyTest(CheckerTestBase):
 
         self.assertEqual(notify.weekly_message([], NOW, 24)[1], "Check: no readings received yet.")
 
+    def test_stale_only_reported_for_live_locations(self):
+        self.add(NOW - 30 * HOUR, "imported", live=False)
+        self.add(NOW - 30 * HOUR, "device")
+        conn = db.connect(self.db_path)
+        try:
+            live = db.live_locations(conn)
+        finally:
+            conn.close()
+        self.assertEqual(live, {"device"})
+        _, message, good = notify.weekly_message(self.status(), NOW, 24, live)
+        self.assertFalse(good)
+        self.assertIn("device has sent nothing for 30 h", message)
+        self.assertNotIn("imported has sent nothing", message)
+
     def test_battery_over_100_shown_as_100(self):
         self.add(NOW, battery=112)
         self.assertIn("battery 100%", notify.weekly_message(self.status(), NOW, 24)[1])
@@ -257,6 +289,22 @@ class BackupTest(CheckerTestBase):
         self.assertEqual(len(names), 7)
         self.assertEqual(names[-1], "humiditylid-20261221.db")
         self.assertEqual(names[0], "humiditylid-20261215.db")
+
+    def test_leftover_temp_file_from_killed_backup(self):
+        self.add(NOW)
+        os.makedirs(self.backups)
+        torn = os.path.join(self.backups, "humiditylid-20261213.db.tmp")
+        with open(torn, "wb") as f:
+            f.write(b"SQLite format 3\x00" + b"\xff" * 50)  # torn header
+        with open(torn + "-journal", "wb") as f:
+            f.write(b"junk")
+        self.checker.run_once(NOW)
+        self.assertEqual(sorted(os.listdir(self.backups)), ["humiditylid-20261213.db"])
+        conn = db.connect(os.path.join(self.backups, "humiditylid-20261213.db"))
+        try:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM readings").fetchone()[0], 1)
+        finally:
+            conn.close()
 
     def test_backup_failure_does_not_stop_checks(self):
         self.add(NOW)
@@ -337,7 +385,7 @@ class NtfySenderTest(unittest.TestCase):
             path = os.path.join(tmp, "t.db")
             db.init_db(path)
             conn = db.connect(path)
-            db.insert_reading(conn, app.Reading("bucket", NOW, 21.0, 12.0, 70.0, 3.9))
+            db.insert_reading(conn, app.Reading("bucket", NOW, 21.0, 12.0, 70.0, 3.9), live=True)
             conn.close()
             checker = notify.Checker(path, notify.ntfy_sender(fake.url + "/topic"), 24, SUN, (18, 0), tz=TZ)
             try:

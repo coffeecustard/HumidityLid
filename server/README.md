@@ -70,12 +70,18 @@ All in `.env`.
 | `NTFY_HOST` | required | ntfy server, e.g. `http://your-nas-ip:8088` |
 | `NTFY_TOPIC` | required | ntfy topic |
 | `TZ` | `America/Detroit` | Time zone for the weekly message, backups and message times |
-| `NO_DATA_HOURS` | `24` | Alert when a location has sent nothing for this long |
+| `NO_DATA_HOURS` | `24` | Alert when a location has sent nothing for this long. Use `48` with the CircuitPython firmware (see below) |
 | `WEEKLY_DAY`, `WEEKLY_TIME` | `sun`, `18:00` | When the weekly summary goes out |
 | `PUID`, `PGID` | `1000` | User and group the container runs as (never root) |
 | `INFLUX_URL`, `INFLUX_TOKEN`, `INFLUX_ORG_ID`, `INFLUX_BUCKET` | | Only for the one-time import |
 
 The database lives in `data/humiditylid.db`.
+
+**CircuitPython firmware:** it only sends a reading when the humidity changes,
+or once a day. With steady humidity, readings can be 24 to 36 hours apart, so
+set `NO_DATA_HOURS=48` to avoid false "No data" and "back online" pairs. The
+ESP32 (Arduino) firmware sends at least every 12 hours and works with the
+default.
 
 ## Notifications
 
@@ -87,6 +93,11 @@ dashboard adds only these, per location:
 - **Weekly**: for example `All good: bucket 12% humidity, battery 71%, last seen 1 h ago`.
   It says "All good" only if every location is below 15% humidity, above 30%
   battery and not stale; otherwise "Check:" and what to look at.
+
+"No data" alerts for a location start once its device has written to the
+dashboard itself, so history from the import never alerts, however long the
+cutover takes. Readings dated more than 10 minutes ahead of the NAS clock are
+dropped and logged, so a wrong device clock cannot hide an outage.
 
 What was sent is stored in the database, so a restart does not send again. If
 ntfy is unreachable, the next check (every minute) tries again. The first

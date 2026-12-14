@@ -127,8 +127,12 @@ def _pct(value):
     return f"{math.floor(value)}%"
 
 
-def weekly_message(locations, now, no_data_hours):
-    """(title, message, all_good) for the weekly summary."""
+def weekly_message(locations, now, no_data_hours, live=None):
+    """(title, message, all_good) for the weekly summary.
+
+    live: locations that write to the dashboard (None = all). Only those can
+    count as stale, so imported history before cutover is not reported.
+    """
     if not locations:
         return "HumidityLid: check", "Check: no readings received yet.", False
     summaries, problems = [], []
@@ -144,7 +148,7 @@ def weekly_message(locations, now, no_data_hours):
             f"last seen {_ago(age)}",
         ]
         summaries.append(f"{name} {', '.join(parts)}")
-        if age > no_data_hours * 3600:
+        if age > no_data_hours * 3600 and (live is None or name in live):
             problems.append(f"{name} has sent nothing for {format_age(age)}")
         if humidity is None:
             problems.append(f"{name} has no humidity reading")
@@ -203,9 +207,13 @@ class Checker:
         conn = db.connect(self.db_path)
         try:
             locations = db.latest_status(conn)
+            live = db.live_locations(conn)
             for entry in locations:
-                self._check_no_data(conn, entry, now)
-            self._check_weekly(conn, locations, now)
+                # Only locations the device has written to the dashboard
+                # itself; imported history never alerts.
+                if entry["location"] in live:
+                    self._check_no_data(conn, entry, now)
+            self._check_weekly(conn, locations, live, now)
         finally:
             conn.close()
         self._check_backup(now)
@@ -219,8 +227,9 @@ class Checker:
         state = json.loads(raw) if raw else None
 
         if state is None:
-            # First time this location is seen (new device, or data from the
-            # InfluxDB import): note it without sending anything.
+            # First check since this location went live: note it without
+            # sending anything. If it is somehow already old, stay quiet
+            # until it sends again.
             db.set_state(conn, key, json.dumps({"alerted": False, "silent": stale, "last_seen": last_seen}))
             if stale:
                 log.info("%s: newest reading is already old; no alert for this one", name)
@@ -252,7 +261,7 @@ class Checker:
             if self.send(f"No data from {name}", message, "high", "warning"):
                 db.set_state(conn, key, json.dumps({"alerted": True, "silent": False, "last_seen": last_seen}))
 
-    def _check_weekly(self, conn, locations, now):
+    def _check_weekly(self, conn, locations, live, now):
         slot = last_weekly_slot(now, self.weekly_day, *self.weekly_time, tz=self.tz)
         last = db.get_state(conn, WEEKLY_KEY)
         if last is None:
@@ -261,7 +270,7 @@ class Checker:
             return
         if int(last) >= slot:
             return
-        title, message, good = weekly_message(locations, now, self.no_data_hours)
+        title, message, good = weekly_message(locations, now, self.no_data_hours, live)
         priority, tags = ("low", "white_check_mark") if good else ("high", "warning")
         if self.send(title, message, priority, tags):
             db.set_state(conn, WEEKLY_KEY, str(slot))

@@ -132,6 +132,15 @@ class ImportTest(unittest.TestCase):
             ("shelf", 1797148800, 21.3, 12.4, None, None),
         ])
 
+    def test_import_does_not_mark_locations_live(self):
+        import db
+        self.run_main()
+        conn = db.connect(self.db_path)
+        try:
+            self.assertEqual(db.live_locations(conn), set())
+        finally:
+            conn.close()
+
     def test_second_run_adds_nothing(self):
         self.run_main()
         first = self.rows()
