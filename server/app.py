@@ -23,6 +23,7 @@ import urllib.parse
 
 import db
 import notify
+import readings
 from readings import LOCATION_RE, parse_line_reason
 
 log = logging.getLogger("humiditylid")
@@ -191,6 +192,7 @@ def make_app(token, db_path, no_data_hours=DEFAULT_NO_DATA_HOURS, static_dir=STA
         return _json(start_response, "200 OK", {
             "now": int(clock()),
             "no_data_hours": no_data_hours,
+            "humidity_levels": readings.HUMIDITY_LEVELS,
             "locations": locations,
         }, head=head)
 

@@ -17,6 +17,16 @@ FIELDS = {
     "battery_voltage": (0.0, 5.0),
 }
 
+# Humidity levels, lowest first: each starts at "from" (%) and runs up to the
+# next one. Same levels as the device's display. The dashboard gets them from
+# /api/status; notify.py derives its weekly "All good" limit from them.
+HUMIDITY_LEVELS = [
+    {"key": "dry", "label": "Dry", "from": 0},
+    {"key": "watch", "label": "Watch", "from": 15},
+    {"key": "warning", "label": "Warning", "from": 18},
+    {"key": "critical", "label": "Critical", "from": 20},
+]
+
 # Fields a reading may leave out without it being a problem. The CircuitPython
 # firmware omits the battery fields when the board has no battery monitor.
 OPTIONAL = frozenset({"battery_pct", "battery_voltage"})

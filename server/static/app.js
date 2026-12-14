@@ -4,11 +4,6 @@
 (function () {
   const DEFAULT_RANGE = "30d";
   const GAP_MS = 24 * 3600 * 1000; // break lines across gaps longer than this
-  const THRESHOLDS = [
-    { value: 15, color: "--watch" },
-    { value: 18, color: "--warning" },
-    { value: 20, color: "--critical" },
-  ];
   const PLOT_LEFT = 40;  // px, grid left edge (both panels and the slider)
   const PLOT_RIGHT = 12; // px, grid right margin
   const MIN_ZOOM_SPAN = 3600 * 1000; // do not zoom in past one hour
@@ -16,12 +11,6 @@
   const AGE_TICK_MS = 60 * 1000; // re-draw "x min ago" between refreshes
   // Half-circle gauge in the status card's SVG (viewBox 0 0 300 172).
   const GAUGE = { cx: 150, cy: 144, bandR: 138, trackR: 113, max: 30 };
-  const GAUGE_BANDS = [
-    { cls: "band-dry", from: 0, to: 15 },
-    { cls: "band-watch", from: 15, to: 18 },
-    { cls: "band-warning", from: 18, to: 20 },
-    { cls: "band-critical", from: 20, to: 30 },
-  ];
   const BATTERY_FILL_WIDTH = 26; // px inside the battery icon at 100 %
   const BATTERY_LOW_PCT = 20;
 
@@ -85,13 +74,24 @@
     return [newStart, newStart + span];
   }
 
-  /** Humidity level as on the device: Dry < 15 <= Watch < 18 <= Warning < 20 <= Critical. */
-  function levelFor(humidity) {
+  /**
+   * Humidity level for a reading: the highest of `levels` (status.humidity_levels,
+   * lowest first, each { key, label, from }) whose `from` it reaches.
+   */
+  function levelFor(humidity, levels) {
     if (humidity === null || humidity === undefined) return { key: "none", label: "No reading" };
-    if (humidity >= 20) return { key: "critical", label: "Critical" };
-    if (humidity >= 18) return { key: "warning", label: "Warning" };
-    if (humidity >= 15) return { key: "watch", label: "Watch" };
-    return { key: "dry", label: "Dry" };
+    let level = levels[0];
+    for (const l of levels) if (humidity >= l.from) level = l;
+    return level;
+  }
+
+  /** Gauge bands as [{ key, from, to }]: each level up to the next one, the last up to max. */
+  function gaugeBands(levels, max) {
+    return levels.map((l, i) => ({
+      key: l.key,
+      from: l.from,
+      to: i + 1 < levels.length ? levels[i + 1].from : max,
+    }));
   }
 
   /** "just now", "12 min ago", "5 h ago", "3 d ago". */
@@ -137,9 +137,10 @@
 
   /**
    * Everything the status card shows for one /api/status location entry.
-   * now: server time in seconds; noDataHours: when the last reading counts as old.
+   * now: server time in seconds; noDataHours: when the last reading counts as old;
+   * levels: status.humidity_levels.
    */
-  function statusSummary(entry, now, noDataHours) {
+  function statusSummary(entry, now, noDataHours, levels) {
     const value = (name) => {
       const v = entry.values && entry.values[name];
       return v ? v.value : null;
@@ -148,7 +149,7 @@
     const batteryRaw = value("battery_pct");
     const battery = batteryRaw === null ? null : Math.min(100, Math.max(0, batteryRaw));
     const ageSeconds = now - entry.last_seen;
-    const level = levelFor(humidity);
+    const level = levelFor(humidity, levels);
     return {
       humidity,
       humidityText: fmt(humidity, 1, "%"),
@@ -165,7 +166,7 @@
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
-      columnIndex, seriesData, nearestPoint, pinchWindow, levelFor, formatAge, arcPath, fmt,
+      columnIndex, seriesData, nearestPoint, pinchWindow, levelFor, gaugeBands, formatAge, arcPath, fmt,
       tooltipLines, statusSummary,
     };
     return; // loaded by a test runner, not a browser
@@ -177,7 +178,8 @@
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   }
 
-  function chartOption(data, rangeName) {
+  /** levels: status.humidity_levels, drawn as dashed lines where each one starts. */
+  function chartOption(data, rangeName, levels) {
     const c = {
       text: cssVar("--text"),
       muted: cssVar("--muted"),
@@ -190,6 +192,7 @@
     };
     const points = data.points;
     const col = columnIndex(data.columns);
+    const boundaries = levels.filter((l) => l.from > 0);
     const xMin = rangeName === "all"
       ? (points.length ? points[0][col.ts] * 1000 : data.to * 1000 - GAP_MS)
       : data.from * 1000;
@@ -229,9 +232,9 @@
           max: (v) => Math.max(22, Math.ceil((v.max + 1) / 5) * 5),
           interval: 5,
           splitLine: { show: false },
-          // 15, 18 and 20 are labelled by the threshold lines; show the rest every 10.
+          // Level boundaries are labelled by their dashed lines; show the rest every 10.
           axisLabel: Object.assign({
-            formatter: (v) => (v % 10 === 0 && v !== 20 ? String(v) : ""),
+            formatter: (v) => (v % 10 === 0 && !boundaries.some((b) => b.from === v) ? String(v) : ""),
           }, label),
         },
         {
@@ -305,9 +308,9 @@
             symbol: "none",
             animation: false,
             label: { position: "start", formatter: "{c}", color: c.muted, fontSize: 13 },
-            data: THRESHOLDS.map((t) => ({
-              yAxis: t.value,
-              lineStyle: { type: "dashed", width: 1.5, color: cssVar(t.color) },
+            data: boundaries.map((l) => ({
+              yAxis: l.from,
+              lineStyle: { type: "dashed", width: 1.5, color: cssVar("--" + l.key) },
             })),
           },
         },
@@ -350,7 +353,7 @@
   function render(view, keepZoom) {
     if (!view.data) return;
     const zoom = keepZoom ? currentZoom(view) : null;
-    const option = chartOption(view.data, view.range);
+    const option = chartOption(view.data, view.range, status.humidity_levels);
     view.bounds = [option.xAxis[0].min, option.xAxis[0].max];
     view.chart.setOption(option, { notMerge: true });
     if (zoom) {
@@ -434,7 +437,7 @@
   }
 
   function drawStatus(view, now) {
-    const s = statusSummary(view.entry, now, status.no_data_hours);
+    const s = statusSummary(view.entry, now, status.no_data_hours, status.humidity_levels);
     const card = view.el.querySelector(".status-card");
     card.classList.toggle("stale", s.stale);
 
@@ -470,9 +473,12 @@
     const tpl = document.getElementById("location-template");
     const el = tpl.content.firstElementChild.cloneNode(true);
     el.querySelector(".location-name").textContent = location;
-    for (const band of GAUGE_BANDS) {
-      el.querySelector("." + band.cls).setAttribute("d",
-        arcPath(GAUGE.cx, GAUGE.cy, GAUGE.bandR, band.from, band.to, GAUGE.max));
+    const bands = el.querySelector(".gauge-bands");
+    for (const band of gaugeBands(status.humidity_levels, GAUGE.max)) {
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("class", "band band-" + band.key);
+      path.setAttribute("d", arcPath(GAUGE.cx, GAUGE.cy, GAUGE.bandR, band.from, band.to, GAUGE.max));
+      bands.appendChild(path);
     }
     el.querySelector(".gauge-track").setAttribute("d",
       arcPath(GAUGE.cx, GAUGE.cy, GAUGE.trackR, 0, GAUGE.max, GAUGE.max));
