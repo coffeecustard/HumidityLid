@@ -205,8 +205,9 @@ class Checker:
         self.tz = tz
 
     def run_once(self, now):
+        # Backup first, so an error in the checks below can never skip it.
+        self._check_backup(now)
         if self.send is None:
-            self._check_backup(now)
             return
         conn = db.connect(self.db_path)
         try:
@@ -220,7 +221,6 @@ class Checker:
             self._check_weekly(conn, locations, live, now)
         finally:
             conn.close()
-        self._check_backup(now)
 
     def _check_no_data(self, conn, entry, now):
         # State: key present = a "No data" alert was sent; the value is the

@@ -365,6 +365,13 @@ class BackupTest(CheckerTestBase):
                 self.checker.run_once(NOW + 25 * HOUR)
         self.assertEqual(self.ntfy.titles(), ["No data from bucket"])
 
+    def test_backup_written_when_a_check_fails(self):
+        self.add(NOW)
+        with mock.patch.object(db, "latest_status", side_effect=RuntimeError("bad state")):
+            with self.assertRaises(RuntimeError):
+                self.checker.run_once(NOW)
+        self.assertEqual(os.listdir(self.backups), ["humiditylid-20261213.db"])
+
 
 class NotificationsOffTest(CheckerTestBase):
     def test_backup_only_without_send(self):
