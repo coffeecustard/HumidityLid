@@ -145,6 +145,10 @@ device then writes to InfluxDB as before. Readings the dashboard received stay i
 instead: `docker compose stop dashboard`, set `COMPOSE_PROFILES=influx` in `.env`,
 then `docker compose up -d`.
 
+Keep the `influxdb-data` and `influxdb-config` folders after the cutover. With
+them, InfluxDB can start again (`influx` profile) to roll back or to run
+`import_influx.py` again at any time; the import is safe to repeat.
+
 ## HTTPS
 
 The dashboard speaks plain HTTP. For HTTPS, put it behind a reverse proxy with a
