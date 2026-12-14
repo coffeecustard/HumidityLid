@@ -79,7 +79,7 @@ All in `.env`.
 | `NO_DATA_HOURS` | `24` | Alert when a location has sent nothing for this long. Use `48` with the CircuitPython firmware (see below) |
 | `WEEKLY_DAY`, `WEEKLY_TIME` | `sun`, `18:00` | When the weekly summary goes out |
 | `PUID`, `PGID` | `1000` | User and group the container runs as (never root) |
-| `INFLUX_URL`, `INFLUX_TOKEN`, `INFLUX_ORG_ID`, `INFLUX_BUCKET` | | Only for the one-time import |
+| `INFLUX_URL`, `INFLUX_ORG_ID`, `INFLUX_BUCKET` | | Only for the import. Its token is not set here; see the cutover steps |
 
 ntfy is optional: leave both `NTFY_HOST` and `NTFY_TOPIC` empty to turn the
 dashboard's notifications off (setting only one of them refuses to start).
@@ -123,13 +123,17 @@ dashboard starts.
 The firmware stays unchanged throughout.
 
 1. Set `WRITE_TOKEN` in `.env` to the token already in the device's `config.h`.
-2. Fill in the `INFLUX_*` settings (a token with read access is enough) and import:
+2. Fill in the `INFLUX_*` settings in `.env` and import. The InfluxDB token
+   (read access is enough) is given for this one run only, so it never sits in
+   `.env` or in the running dashboard; `read -rs` also keeps it out of your
+   shell history:
    ```sh
-   docker compose run --rm dashboard python import_influx.py
+   read -rs INFLUX_TOKEN && export INFLUX_TOKEN   # paste the token, press Enter
+   docker compose run --rm -e INFLUX_TOKEN dashboard python import_influx.py
    ```
    It prints rows read, inserted and skipped, and the first and last
    timestamps. Check the counts against InfluxDB.
-3. Run the import once more; it should insert nothing new. Then stop InfluxDB
+3. Run the import command once more; it should insert nothing new. Then stop InfluxDB
    (`docker stop <your influxdb container>`; keep its volume).
 4. Set `HOST_PORT=8086` in `.env` and recreate the dashboard:
    ```sh
@@ -147,7 +151,7 @@ then `docker compose up -d`.
 
 Keep the `influxdb-data` and `influxdb-config` folders after the cutover. With
 them, InfluxDB can start again (`influx` profile) to roll back or to run
-`import_influx.py` again at any time; the import is safe to repeat.
+the import again at any time with the command from step 2; it is safe to repeat.
 
 ## HTTPS
 

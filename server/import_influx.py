@@ -1,9 +1,11 @@
 """One-time import of all readings from InfluxDB 2.x into SQLite.
 
-    docker compose run --rm dashboard python import_influx.py
+    read -rs INFLUX_TOKEN && export INFLUX_TOKEN
+    docker compose run --rm -e INFLUX_TOKEN dashboard python import_influx.py
 
-Settings (environment): INFLUX_URL, INFLUX_TOKEN (read access),
-INFLUX_ORG_ID, INFLUX_BUCKET, and DB_PATH as for the dashboard.
+Settings (environment): INFLUX_URL, INFLUX_ORG_ID, INFLUX_BUCKET from .env,
+DB_PATH as for the dashboard, and INFLUX_TOKEN (read access) given for this
+run only, never kept in .env, which the running dashboard also gets.
 
 Uses INSERT OR IGNORE, so running it again adds nothing. It only writes
 rows; it never sends notifications.
