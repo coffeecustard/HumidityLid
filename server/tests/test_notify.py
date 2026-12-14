@@ -176,6 +176,68 @@ class NoDataTest(CheckerTestBase):
         self.checker.run_once(NOW + 146 * HOUR)
         self.assertEqual(self.ntfy.titles(), ["No data from bucket"])
 
+    def set_state(self, key, value):
+        conn = db.connect(self.db_path)
+        try:
+            db.set_state(conn, key, value)
+        finally:
+            conn.close()
+
+    def test_state_key_lifecycle(self):
+        self.add(NOW)
+        self.checker.run_once(NOW)                    # fresh: no state written
+        self.assertIsNone(self.state("no_data:bucket"))
+
+        self.ntfy.fail = True
+        self.checker.run_once(NOW + 25 * HOUR)        # failed send: still absent
+        self.assertIsNone(self.state("no_data:bucket"))
+        self.ntfy.fail = False
+        self.checker.run_once(NOW + 25 * HOUR + 60)
+        self.checker.run_once(NOW + 26 * HOUR)        # not repeated
+        self.assertEqual(self.ntfy.titles(), ["No data from bucket"])
+        self.assertEqual(self.state("no_data:bucket"), str(NOW))
+
+        self.add(NOW + 27 * HOUR)
+        self.ntfy.fail = True
+        self.checker.run_once(NOW + 27 * HOUR + 60)   # failed: key kept
+        self.assertEqual(self.state("no_data:bucket"), str(NOW))
+        self.ntfy.fail = False
+        self.checker.run_once(NOW + 27 * HOUR + 120)
+        self.assertEqual(self.ntfy.titles(), ["No data from bucket", "bucket back online"])
+        self.assertIsNone(self.state("no_data:bucket"))
+
+    def test_live_location_already_stale_alerts(self):
+        # The live gate decides what is checked; a stale live location alerts.
+        self.add(NOW)
+        self.checker.run_once(NOW + 25 * HOUR)
+        self.assertEqual(self.ntfy.titles(), ["No data from bucket"])
+
+    def test_old_json_alerted_then_back_online(self):
+        self.add(NOW)
+        self.set_state("no_data:bucket", json.dumps({"alerted": True, "silent": False, "last_seen": NOW}))
+        self.checker.run_once(NOW + 30 * HOUR)        # still stale: no repeat
+        self.assertEqual(self.ntfy.alerts(), [])
+        self.add(NOW + 31 * HOUR)
+        self.checker.run_once(NOW + 31 * HOUR + 60)
+        self.assertEqual(self.ntfy.titles(), ["bucket back online"])
+        self.assertIn("31 h", self.ntfy.alerts()[0]["message"])
+        self.assertIsNone(self.state("no_data:bucket"))
+
+    def test_old_json_not_alerted_treated_as_absent(self):
+        for value in ({"alerted": False, "silent": True, "last_seen": NOW},
+                      {"alerted": False, "silent": False, "last_seen": NOW}):
+            with self.subTest(value=value):
+                self.ntfy.sent.clear()
+                self.add(NOW)
+                self.set_state("no_data:bucket", json.dumps(value))
+                self.checker.run_once(NOW + HOUR)     # fresh: old state dropped
+                self.assertIsNone(self.state("no_data:bucket"))
+                self.assertEqual(self.ntfy.alerts(), [])
+                self.set_state("no_data:bucket", json.dumps(value))
+                self.checker.run_once(NOW + 25 * HOUR)  # stale: alerts
+                self.assertEqual(self.ntfy.titles(), ["No data from bucket"])
+                self.assertEqual(self.state("no_data:bucket"), str(NOW))
+
     def test_check_does_not_touch_readings(self):
         self.add(NOW)
         self.checker.run_once(NOW + 25 * HOUR)
@@ -438,6 +500,9 @@ class StateTableTest(unittest.TestCase):
                 db.set_state(conn, "k", json.dumps({"a": 1}))
                 db.set_state(conn, "k", "2")
                 self.assertEqual(db.get_state(conn, "k"), "2")
+                db.delete_state(conn, "k")
+                self.assertIsNone(db.get_state(conn, "k"))
+                db.delete_state(conn, "k")  # absent key is fine
             finally:
                 conn.close()
 
