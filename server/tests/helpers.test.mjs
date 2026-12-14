@@ -1,9 +1,7 @@
-// Tests for the pure helpers in static/app.js. Run: node --test tests/
-"use strict";
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const path = require("node:path");
-const app = require(path.join(__dirname, "..", "static", "app.js"));
+// Tests for the pure helpers in static/helpers.mjs. Run from server/: node --test tests/
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as app from "../static/helpers.mjs";
 
 // As served in /api/status humidity_levels (readings.HUMIDITY_LEVELS).
 const LEVELS = [

@@ -34,13 +34,16 @@ jobs:
         with:
           python-version: "3.13"
 
-      # For the page helper tests (tests/app_js.test.js), run from unittest.
+      # For the page helper tests (tests/*.test.mjs). Built-in runner, no npm.
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
 
       - name: Unit tests
         run: python -m unittest discover -s tests -v
+
+      - name: Page helper tests (Node)
+        run: node --test tests/*.test.mjs
 
       - name: Ingest acceptance tests (curl, real server)
         run: |
