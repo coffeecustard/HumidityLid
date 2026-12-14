@@ -391,10 +391,11 @@
 
     function visibleWindow() {
       const width = chartEl.clientWidth;
-      const y = 360; // inside the lower panel
-      const a = view.chart.convertFromPixel({ gridIndex: 1 }, [PLOT_LEFT, y]);
-      const b = view.chart.convertFromPixel({ gridIndex: 1 }, [width - PLOT_RIGHT, y]);
-      return [a[0], b[0]];
+      // x pixel -> time on the shared x axis; needs no y, so panel layout is irrelevant.
+      return [
+        view.chart.convertFromPixel({ xAxisIndex: 1 }, PLOT_LEFT),
+        view.chart.convertFromPixel({ xAxisIndex: 1 }, width - PLOT_RIGHT),
+      ];
     }
 
     chartEl.addEventListener("touchstart", (e) => {
