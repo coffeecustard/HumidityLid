@@ -100,8 +100,11 @@ dashboard adds only these, per location:
 - **No data from bucket**: nothing received for `NO_DATA_HOURS`. Sent once.
 - **bucket back online**: the first reading after that alert. Sent once.
 - **Weekly**: for example `All good: bucket 12% humidity, battery 71%, last seen 1 h ago`.
-  It says "All good" only if every location is below 15% humidity, above 30%
-  battery and not stale; otherwise "Check:" and what to look at.
+  It says "All good" only if every location is Dry (below the Watch level,
+  currently 15%), above 30% battery (when it reports one) and not stale;
+  otherwise "Check:" and what to look at. The humidity levels (Dry, Watch,
+  Warning, Critical) are defined once in `readings.py` (`HUMIDITY_LEVELS`), and
+  the page's gauge and chart lines use the same ones.
 
 "No data" alerts for a location start once its device has written to the
 dashboard itself, so history from the import never alerts, however long the
