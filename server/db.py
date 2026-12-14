@@ -46,10 +46,11 @@ BACKUP_SUFFIX = ".db"
 
 
 def connect(path):
-    """Open a new connection. Use one per request; do not share across threads."""
-    conn = sqlite3.connect(path, timeout=5)
-    conn.execute("PRAGMA busy_timeout = 5000")
-    return conn
+    """Open a new connection. Use one per request; do not share across threads.
+
+    timeout=5 is SQLite's busy timeout: wait up to 5 s for a lock.
+    """
+    return sqlite3.connect(path, timeout=5)
 
 
 def init_db(path):
