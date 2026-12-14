@@ -47,7 +47,7 @@ check() {  # check <name> <expected code> <actual code> <expected rows>
 }
 
 # --- start server ---
-(cd "$SERVER_DIR" && WRITE_TOKEN="$TOKEN" DB_PATH="$DB" exec "$PYTHON" app.py --host 127.0.0.1 --port "$PORT") \
+(cd "$SERVER_DIR" && WRITE_TOKEN="$TOKEN" DB_PATH="$DB" NTFY_HOST="http://127.0.0.1:9" NTFY_TOPIC="curl-test" exec "$PYTHON" app.py --host 127.0.0.1 --port "$PORT") \
   >"$WORK/server.log" 2>&1 &
 SERVER_PID=$!
 for _ in $(seq 50); do

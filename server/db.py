@@ -14,6 +14,12 @@ CREATE TABLE IF NOT EXISTS readings (
   battery_voltage REAL,
   PRIMARY KEY (location, ts)
 );
+
+-- Alert and weekly-message state, so a restart does not send again.
+CREATE TABLE IF NOT EXISTS notify_state (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
 """
 
 BACKUP_PREFIX = "humiditylid-"
@@ -53,6 +59,22 @@ def insert_reading(conn, r):
     )
     conn.commit()
     return cur.rowcount == 1
+
+
+def get_state(conn, key):
+    """Value stored under key in notify_state, or None."""
+    row = conn.execute("SELECT value FROM notify_state WHERE key = ?", (key,)).fetchone()
+    return row[0] if row else None
+
+
+def set_state(conn, key, value):
+    """Store value under key in notify_state and commit."""
+    conn.execute(
+        "INSERT INTO notify_state (key, value) VALUES (?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (key, value),
+    )
+    conn.commit()
 
 
 def backup(db_path, backup_dir, keep=7, today=None):

@@ -5,6 +5,9 @@
 - GET /api/status, GET /api/readings: read API (no login; LAN/WireGuard only).
 - Everything else: files from static/.
 
+main() also starts the scheduled checks in notify.py (ntfy alerts, weekly
+summary, daily backup).
+
 Runtime dependency: waitress (only used in main()).
 """
 
@@ -22,6 +25,7 @@ import urllib.parse
 from typing import NamedTuple, Optional
 
 import db
+import notify
 
 log = logging.getLogger("humiditylid")
 
@@ -384,9 +388,23 @@ def main(argv=None):
         return 2
     if no_data_hours.is_integer():
         no_data_hours = int(no_data_hours)
+    try:
+        settings = notify.parse_settings(os.environ)
+    except notify.SettingsError as exc:
+        log.error("%s; refusing to start", exc)
+        return 2
 
     db.init_db(db_path)
     app = make_app(token, db_path, no_data_hours=no_data_hours)
+    checker = notify.Checker(
+        db_path,
+        notify.ntfy_sender(settings["ntfy_url"]),
+        no_data_hours,
+        settings["weekly_day"],
+        settings["weekly_time"],
+        backup_dir=os.path.join(os.path.dirname(os.path.abspath(db_path)), "backups"),
+    )
+    notify.start_thread(checker)
 
     import waitress  # the only runtime dependency
 
