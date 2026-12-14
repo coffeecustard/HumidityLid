@@ -1,0 +1,174 @@
+# HumidityLid Lite Dashboard
+
+A small self-hosted dashboard for the HumidityLid sensor: one container, one
+SQLite file, one page. It shows at a glance whether the filament is dry, with
+humidity, battery and temperature history, and sends its own ntfy alerts when
+a sensor goes quiet.
+
+It replaces InfluxDB for the HumidityLid, and **the ESP32 firmware does not
+change**: the dashboard accepts the same InfluxDB write request on the same
+port, with the same token.
+
+> **Do not expose the dashboard's port to the internet.** The page and read API
+> have no login. Use it on your home network, or from outside over a VPN such
+> as WireGuard.
+
+## Two routes: pick one
+
+| Route | What runs | The ESP32 writes to |
+|---|---|---|
+| **lite** | dashboard + ntfy | the dashboard (InfluxDB-compatible endpoint) |
+| **influx** | InfluxDB 2.8 + ntfy | InfluxDB (the original setup) |
+
+Both are profiles in `docker-compose.yml`. ntfy starts with either.
+
+## New install (lite)
+
+On the NAS (Synology: over SSH, in a folder such as `/volume1/docker/humiditylid`):
+
+1. Copy this `server/` folder there.
+2. `cp .env.example .env` and fill it in (see [Settings](#settings)). Set
+   `WRITE_TOKEN` to the token in the device's `config.h` (`INFLUXDB_TOKEN`),
+   and `HOST_PORT=8086` so the device reaches the dashboard where it expects InfluxDB.
+3. Create the data folder and give it to the user the dashboard runs as:
+   ```sh
+   id                          # shows your uid and gid; put them in PUID/PGID
+   mkdir -p data
+   sudo chown 1026:100 data    # your PUID:PGID
+   ```
+4. Start it:
+   ```sh
+   docker compose --profile lite up -d
+   ```
+5. Open `http://your-nas-ip:8086/`. The page shows "No readings yet" until the
+   sensor's next reading arrives.
+
+## Existing install: InfluxDB and ntfy already running
+
+Add the dashboard next to them without touching them. **Start only the
+dashboard service.** Do not use `--profile`, and do not run `docker compose down`
+in a folder that manages your InfluxDB or ntfy containers.
+
+1. Copy this folder to the NAS, `cp .env.example .env`, fill it in. Keep
+   `HOST_PORT=8087` for now, because InfluxDB still has 8086. Point `NTFY_HOST`
+   and `NTFY_TOPIC` at your existing ntfy (the values in `config.h`).
+2. Create `data/` as in step 3 above.
+3. Start only the dashboard:
+   ```sh
+   docker compose up -d dashboard
+   ```
+4. Import the history and switch over: see [Cutover](#cutover-from-influxdb).
+
+## Settings
+
+All in `.env`.
+
+| Name | Default | Purpose |
+|---|---|---|
+| `WRITE_TOKEN` | required | Token the ESP32 sends. The dashboard refuses to start without it |
+| `HOST_PORT` | `8087` | Port on the NAS. Set to `8086` at cutover |
+| `NTFY_HOST` | required | ntfy server, e.g. `http://your-nas-ip:8088` |
+| `NTFY_TOPIC` | required | ntfy topic |
+| `TZ` | `America/Detroit` | Time zone for the weekly message, backups and message times |
+| `NO_DATA_HOURS` | `24` | Alert when a location has sent nothing for this long |
+| `WEEKLY_DAY`, `WEEKLY_TIME` | `sun`, `18:00` | When the weekly summary goes out |
+| `PUID`, `PGID` | `1000` | User and group the container runs as (never root) |
+| `INFLUX_URL`, `INFLUX_TOKEN`, `INFLUX_ORG_ID`, `INFLUX_BUCKET` | | Only for the one-time import |
+
+The database lives in `data/humiditylid.db`.
+
+## Notifications
+
+The ESP32 keeps sending its own humidity and battery alerts through ntfy. The
+dashboard adds only these, per location:
+
+- **No data from bucket**: nothing received for `NO_DATA_HOURS`. Sent once.
+- **bucket back online**: the first reading after that alert. Sent once.
+- **Weekly**: for example `All good: bucket 12% humidity, battery 71%, last seen 1 h ago`.
+  It says "All good" only if every location is below 15% humidity, above 30%
+  battery and not stale; otherwise "Check:" and what to look at.
+
+What was sent is stored in the database, so a restart does not send again. If
+ntfy is unreachable, the next check (every minute) tries again. The first
+weekly message goes out at the first `WEEKLY_DAY`/`WEEKLY_TIME` after the
+dashboard starts.
+
+## Cutover from InfluxDB
+
+The firmware stays unchanged throughout.
+
+1. Set `WRITE_TOKEN` in `.env` to the token already in the device's `config.h`.
+2. Fill in the `INFLUX_*` settings (a token with read access is enough) and import:
+   ```sh
+   docker compose run --rm dashboard python import_influx.py
+   ```
+   It prints rows read, inserted and skipped, and the first and last
+   timestamps. Check the counts against InfluxDB.
+3. Run the import once more; it should insert nothing new. Then stop InfluxDB
+   (`docker stop <your influxdb container>`; keep its volume).
+4. Set `HOST_PORT=8086` in `.env` and recreate the dashboard:
+   ```sh
+   docker compose up -d dashboard
+   ```
+5. Confirm the next device reading appears on the page.
+
+Imported history never triggers alerts.
+
+**Rollback:** `docker compose stop dashboard`, then start InfluxDB again. The
+device then writes to InfluxDB as before. Readings the dashboard received stay in
+`data/humiditylid.db`.
+
+## HTTPS
+
+The dashboard speaks plain HTTP. For HTTPS, put it behind a reverse proxy with a
+trusted certificate, for example Synology's built-in one:
+
+1. Control Panel → Security → Certificate: get a Let's Encrypt certificate for
+   a name you own (or import one).
+2. Control Panel → Login Portal → Advanced → Reverse Proxy → Create: source
+   `HTTPS`, your host name, port 443; destination `HTTP`, `localhost`,
+   `HOST_PORT`.
+3. Assign the certificate to that host name.
+
+Keep the proxy reachable only from your network or VPN; the warning at the top
+still applies. The ESP32 keeps writing over plain HTTP to `HOST_PORT` directly.
+
+## Backups and restore
+
+Every day the dashboard copies the database with SQLite's backup function to
+`data/backups/humiditylid-YYYYMMDD.db` and keeps the newest 7. Copy that folder
+off the NAS too (Hyper Backup or similar) if the data matters to you.
+
+To restore:
+
+```sh
+docker compose stop dashboard
+cp data/humiditylid.db data/humiditylid.db.broken      # keep the old one
+rm -f data/humiditylid.db-wal data/humiditylid.db-shm
+cp data/backups/humiditylid-20261213.db data/humiditylid.db
+docker compose start dashboard
+```
+
+Readings the device sent after that backup are lost unless they are still in
+the device's buffer.
+
+## Updating
+
+```sh
+docker compose up -d --build dashboard
+```
+
+The database is in `data/` and survives rebuilds.
+
+## Development
+
+Python 3 with only the standard library, plus `waitress` to serve. The page uses
+plain JavaScript and the vendored Apache ECharts.
+
+```sh
+cd server
+python3 -m unittest discover -s tests -v      # all tests; the JS helper tests need Node.js
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+PYTHON=.venv/bin/python bash tests/curl_ingest.sh    # end-to-end ingest checks
+python3 tests/demo_data.py /tmp/hl-demo.db           # synthetic readings to try the page
+```

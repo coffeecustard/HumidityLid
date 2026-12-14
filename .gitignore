@@ -18,3 +18,10 @@ error.log
 # Python
 __pycache__/
 .venv/
+
+# Lite dashboard runtime files
+server/.env
+server/data/
+server/ntfy-cache/
+server/influxdb-data/
+server/influxdb-config/
