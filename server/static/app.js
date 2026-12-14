@@ -164,10 +164,16 @@
     };
   }
 
+  /** The views whose location is not in `locations` (the /api/status entries). */
+  function removedViews(views, locations) {
+    const present = new Set(locations.map((entry) => entry.location));
+    return views.filter((view) => !present.has(view.location));
+  }
+
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
       columnIndex, seriesData, nearestPoint, pinchWindow, levelFor, gaugeBands, formatAge, arcPath, fmt,
-      tooltipLines, statusSummary,
+      tooltipLines, statusSummary, removedViews,
     };
     return; // loaded by a test runner, not a browser
   }
@@ -372,6 +378,7 @@
     try {
       const data = await getJSON(url);
       if (view.range !== rangeName) return; // a newer click won
+      if (!views.includes(view)) return; // its location was removed meanwhile
       view.data = data;
       render(view, keepZoom);
     } catch (err) {
@@ -495,7 +502,8 @@
       const button = event.target.closest("button[data-range]");
       if (button) loadRange(view, button.dataset.range, false);
     });
-    new ResizeObserver(() => chart.resize()).observe(chartEl);
+    view.resizeObserver = new ResizeObserver(() => chart.resize());
+    view.resizeObserver.observe(chartEl);
     loadRange(view, DEFAULT_RANGE, false);
     return view;
   }
@@ -540,10 +548,16 @@
       updated.classList.remove("failed");
       updated.textContent = "Updated " + timeText(statusFetchedAt);
 
+      // Drop cards for locations the server no longer returns (e.g. an older backup restored).
+      for (const view of removedViews(views, status.locations)) {
+        view.resizeObserver.disconnect();
+        view.chart.dispose();
+        view.el.remove();
+        views.splice(views.indexOf(view), 1);
+      }
+
       if (!status.locations.length) {
-        if (!views.length) {
-          container.replaceChildren(document.getElementById("empty-template").content.cloneNode(true));
-        }
+        container.replaceChildren(document.getElementById("empty-template").content.cloneNode(true));
         return;
       }
       if (!views.length) container.replaceChildren();

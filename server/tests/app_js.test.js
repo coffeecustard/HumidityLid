@@ -123,3 +123,11 @@ test("statusSummary caps battery at 100 and handles missing values", () => {
   assert.equal(s.temperatureText, "–");
   assert.equal(app.statusSummary(entry(0, { battery_pct: v(12) }), 0, 24, LEVELS).batteryLow, true);
 });
+
+test("removedViews returns the views whose location is gone", () => {
+  const views = [{ location: "Lid A" }, { location: "Lid B" }, { location: "Lid C" }];
+  assert.deepEqual(app.removedViews(views, [{ location: "Lid B" }]), [views[0], views[2]]);
+  assert.deepEqual(app.removedViews(views, views.map((v) => ({ location: v.location }))), []);
+  assert.deepEqual(app.removedViews(views, []), views);
+  assert.deepEqual(app.removedViews([], [{ location: "Lid A" }]), []);
+});
