@@ -79,7 +79,8 @@ export function gaugeBands(levels, max) {
   }));
 }
 
-/** "just now", "12 min ago", "5 h ago", "3 d ago". */
+/** "just now", "12 min ago", "5 h ago", "3 d ago". Same wording as notify.format_age;
+    tests/age_cases.json holds the cases both must pass. */
 export function formatAge(seconds) {
   const s = Math.max(0, Math.floor(seconds));
   if (s < 60) return "just now";

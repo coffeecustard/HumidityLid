@@ -1,6 +1,7 @@
 // Tests for the pure helpers in static/helpers.mjs. Run from server/: node --test tests/
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import * as app from "../static/helpers.mjs";
 
 // As served in /api/status humidity_levels (readings.HUMIDITY_LEVELS).
@@ -31,14 +32,12 @@ test("gaugeBands runs each level up to the next, the last up to max", () => {
   ]);
 });
 
+// age_cases.json is shared with notify.format_age's test, so both stay in step.
 test("formatAge", () => {
-  assert.equal(app.formatAge(-5), "just now");
-  assert.equal(app.formatAge(59), "just now");
-  assert.equal(app.formatAge(60), "1 min ago");
-  assert.equal(app.formatAge(3599), "59 min ago");
-  assert.equal(app.formatAge(2 * 3600 + 5), "2 h ago");
-  assert.equal(app.formatAge(47 * 3600), "47 h ago");
-  assert.equal(app.formatAge(3 * 86400), "3 d ago");
+  const cases = JSON.parse(readFileSync(new URL("./age_cases.json", import.meta.url), "utf8"));
+  for (const [seconds, text] of cases) {
+    assert.equal(app.formatAge(seconds), text === "just now" ? text : text + " ago", String(seconds));
+  }
 });
 
 test("arcPath runs left to right over the top and pins values above max", () => {

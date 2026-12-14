@@ -101,7 +101,10 @@ def ntfy_sender(url, timeout=NTFY_TIMEOUT):
 # ---------- text ----------
 
 def format_age(seconds):
-    """Same wording as the page: 'just now', '12 min', '5 h', '3 d'."""
+    """Same wording as the page's formatAge: 'just now', '12 min', '5 h', '3 d'.
+
+    tests/age_cases.json holds the cases both must pass.
+    """
     s = max(0, int(seconds))
     if s < 60:
         return "just now"

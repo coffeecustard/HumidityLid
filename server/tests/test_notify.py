@@ -2,6 +2,7 @@
 
 import datetime
 import http.server
+import json
 import os
 import sys
 import tempfile
@@ -50,6 +51,15 @@ class FakeNtfy:
     def titles(self):
         """Titles of alerts, leaving out weekly summaries."""
         return [m["title"] for m in self.alerts()]
+
+
+class FormatAgeTest(unittest.TestCase):
+    def test_matches_the_page(self):
+        # tests/age_cases.json is shared with helpers.test.mjs, so both stay in step.
+        with open(os.path.join(os.path.dirname(__file__), "age_cases.json")) as f:
+            cases = json.load(f)
+        for seconds, text in cases:
+            self.assertEqual(notify.format_age(seconds), text, seconds)
 
 
 class CheckerTestBase(unittest.TestCase):
