@@ -17,6 +17,10 @@ FIELDS = {
     "battery_voltage": (0.0, 5.0),
 }
 
+# Fields a reading may leave out without it being a problem. The CircuitPython
+# firmware omits the battery fields when the board has no battery monitor.
+OPTIONAL = frozenset({"battery_pct", "battery_voltage"})
+
 # location: str, ts: int (Unix seconds), then one float | None per field.
 Reading = collections.namedtuple("Reading", ["location", "ts", *FIELDS])
 
@@ -39,14 +43,16 @@ def clean_values(fields):
     """Validate the measurement fields from a {name: text} dict.
 
     Returns ({name: float | None}, problems). A missing, unreadable or
-    out-of-range value becomes None and is named in problems.
+    out-of-range value becomes None and is named in problems, except that a
+    missing OPTIONAL field is not a problem.
     """
     values, problems = {}, []
     for name, (lo, hi) in FIELDS.items():
         value = None
         text = fields.get(name)
         if text is None or text == "":
-            problems.append(f"missing {name}")
+            if name not in OPTIONAL:
+                problems.append(f"missing {name}")
         else:
             value = _parse_number(text)
             if value is None:

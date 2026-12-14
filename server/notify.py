@@ -32,7 +32,8 @@ CHECK_SECONDS = 60
 NTFY_TIMEOUT = 10
 BACKUP_KEEP = 7
 
-# Weekly "All good" needs every location below this humidity and above this battery.
+# Weekly "All good" needs every location below this humidity and, if it reports
+# a battery, above this battery.
 GOOD_HUMIDITY_BELOW = 15
 GOOD_BATTERY_ABOVE = 30
 
@@ -142,11 +143,10 @@ def weekly_message(locations, now, no_data_hours, live=None):
         battery = _value(entry, "battery_pct")
         battery = None if battery is None else min(battery, 100)
         age = now - entry["last_seen"]
-        parts = [
-            f"{_pct(humidity)} humidity" if humidity is not None else "no humidity reading",
-            f"battery {_pct(battery)}" if battery is not None else "no battery reading",
-            f"last seen {_ago(age)}",
-        ]
+        parts = [f"{_pct(humidity)} humidity" if humidity is not None else "no humidity reading"]
+        if battery is not None:  # no battery value: a board without a battery monitor
+            parts.append(f"battery {_pct(battery)}")
+        parts.append(f"last seen {_ago(age)}")
         summaries.append(f"{name} {', '.join(parts)}")
         if age > no_data_hours * 3600 and (live is None or name in live):
             problems.append(f"{name} has sent nothing for {format_age(age)}")
@@ -154,9 +154,7 @@ def weekly_message(locations, now, no_data_hours, live=None):
             problems.append(f"{name} has no humidity reading")
         elif humidity >= GOOD_HUMIDITY_BELOW:
             problems.append(f"{name} humidity is {_pct(humidity)}")
-        if battery is None:
-            problems.append(f"{name} has no battery reading")
-        elif battery <= GOOD_BATTERY_ABOVE:
+        if battery is not None and battery <= GOOD_BATTERY_ABOVE:
             problems.append(f"{name} battery is {_pct(battery)}")
     status = "; ".join(summaries)
     if not problems:

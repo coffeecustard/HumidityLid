@@ -250,9 +250,24 @@ class WeeklyTest(CheckerTestBase):
         _, message, good = notify.weekly_message(self.status(), NOW, 24)
         self.assertFalse(good)
         self.assertIn("empty has no humidity reading", message)
-        self.assertIn("empty has no battery reading", message)
+        self.assertNotIn("battery reading", message)
 
         self.assertEqual(notify.weekly_message([], NOW, 24)[1], "Check: no readings received yet.")
+
+    def test_no_battery_value_is_all_good(self):
+        # A board without a battery monitor never reports a battery.
+        self.add(NOW - HOUR, "bucket", humidity=12.4, battery=None)
+        title, message, good = notify.weekly_message(self.status(), NOW, 24)
+        self.assertTrue(good, message)
+        self.assertEqual(title, "HumidityLid: all good")
+        self.assertEqual(message, "All good: bucket 12% humidity, last seen 1 h ago")
+        self.assertNotIn("battery", message)
+
+    def test_low_battery_still_a_problem(self):
+        self.add(NOW - HOUR, "bucket", humidity=12.4, battery=notify.GOOD_BATTERY_ABOVE)
+        _, message, good = notify.weekly_message(self.status(), NOW, 24)
+        self.assertFalse(good)
+        self.assertIn("bucket battery is 30%", message)
 
     def test_stale_only_reported_for_live_locations(self):
         self.add(NOW - 30 * HOUR, "imported", live=False)
