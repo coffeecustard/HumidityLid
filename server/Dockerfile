@@ -2,9 +2,7 @@
 FROM python:3.13.18-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    TZ=America/Detroit \
-    DB_PATH=/data/humiditylid.db
+    PYTHONUNBUFFERED=1
 
 WORKDIR /app
 COPY requirements.txt .

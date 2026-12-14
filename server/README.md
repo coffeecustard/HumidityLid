@@ -69,7 +69,7 @@ All in `.env`.
 | `HOST_PORT` | `8087` | Port on the NAS. Set to `8086` at cutover |
 | `NTFY_HOST` | empty | ntfy server, e.g. `http://your-nas-ip:8088` |
 | `NTFY_TOPIC` | empty | ntfy topic |
-| `TZ` | `America/Detroit` | Time zone for the weekly message, backups and message times |
+| `TZ` | UTC if unset; `.env.example` sets `America/Detroit` | Time zone for the weekly message, backups and message times |
 | `NO_DATA_HOURS` | `24` | Alert when a location has sent nothing for this long. Use `48` with the CircuitPython firmware (see below) |
 | `WEEKLY_DAY`, `WEEKLY_TIME` | `sun`, `18:00` | When the weekly summary goes out |
 | `PUID`, `PGID` | `1000` | User and group the container runs as (never root) |
