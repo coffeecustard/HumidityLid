@@ -1,9 +1,11 @@
-# HumidityLid server stack. Pick ONE route with a profile:
+# HumidityLid server stack. Pick ONE route with COMPOSE_PROFILES in .env:
 #
 #   lite    the dashboard (this folder) + ntfy. The ESP32 writes to the dashboard.
 #   influx  InfluxDB 2.8 + ntfy, the original route.
 #
-# New install:       docker compose --profile lite up -d
+# Run one, not both: the device writes to only one of them.
+#
+# New install:       docker compose up -d
 # Already running InfluxDB and ntfy (in this or any other compose file)?
 # Start ONLY the dashboard, so nothing else is recreated:
 #                    docker compose up -d dashboard

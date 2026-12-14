@@ -20,7 +20,10 @@ port, with the same token.
 | **lite** | dashboard + ntfy | the dashboard (InfluxDB-compatible endpoint) |
 | **influx** | InfluxDB 2.8 + ntfy | InfluxDB (the original setup) |
 
-Both are profiles in `docker-compose.yml`. ntfy starts with either.
+Both are profiles in `docker-compose.yml`. Choose one with `COMPOSE_PROFILES`
+in `.env` (`lite` or `influx`); `docker compose up -d` then starts that route.
+ntfy starts with either. Run one route, not both: the ESP32 writes to only one
+of them, and after cutover both would want port 8086.
 
 ## New install (lite)
 
@@ -29,7 +32,8 @@ On the NAS (Synology: over SSH, in a folder such as `/volume1/docker/humiditylid
 1. Copy this `server/` folder there.
 2. `cp .env.example .env` and fill it in (see [Settings](#settings)). Set
    `WRITE_TOKEN` to the token in the device's `config.h` (`INFLUXDB_TOKEN`),
-   and `HOST_PORT=8086` so the device reaches the dashboard where it expects InfluxDB.
+   `HOST_PORT=8086` so the device reaches the dashboard where it expects InfluxDB,
+   and keep `COMPOSE_PROFILES=lite`.
 3. Create the data folder and give it to the user the dashboard runs as:
    ```sh
    id                          # shows your uid and gid; put them in PUID/PGID
@@ -38,7 +42,7 @@ On the NAS (Synology: over SSH, in a folder such as `/volume1/docker/humiditylid
    ```
 4. Start it:
    ```sh
-   docker compose --profile lite up -d
+   docker compose up -d
    ```
 5. Open `http://your-nas-ip:8086/`. The page shows "No readings yet" until the
    sensor's next reading arrives.
@@ -46,8 +50,9 @@ On the NAS (Synology: over SSH, in a folder such as `/volume1/docker/humiditylid
 ## Existing install: InfluxDB and ntfy already running
 
 Add the dashboard next to them without touching them. **Start only the
-dashboard service.** Do not use `--profile`, and do not run `docker compose down`
-in a folder that manages your InfluxDB or ntfy containers.
+dashboard service** by naming it (`up -d dashboard`, not a bare `up -d`), and do
+not run `docker compose down` in a folder that manages your InfluxDB or ntfy
+containers.
 
 1. Copy this folder to the NAS, `cp .env.example .env`, fill it in. Keep
    `HOST_PORT=8087` for now, because InfluxDB still has 8086. Point `NTFY_HOST`
@@ -65,6 +70,7 @@ All in `.env`.
 
 | Name | Default | Purpose |
 |---|---|---|
+| `COMPOSE_PROFILES` | `lite` in `.env.example` | Which route `docker compose up -d` runs: `lite` or `influx`, not both |
 | `WRITE_TOKEN` | required | Token the ESP32 sends. The dashboard refuses to start without it |
 | `HOST_PORT` | `8087` | Port on the NAS. Set to `8086` at cutover |
 | `NTFY_HOST` | empty | ntfy server, e.g. `http://your-nas-ip:8088` |
@@ -130,7 +136,9 @@ Imported history never triggers alerts.
 
 **Rollback:** `docker compose stop dashboard`, then start InfluxDB again. The
 device then writes to InfluxDB as before. Readings the dashboard received stay in
-`data/humiditylid.db`.
+`data/humiditylid.db`. If InfluxDB ran from this compose file, switch routes
+instead: `docker compose stop dashboard`, set `COMPOSE_PROFILES=influx` in `.env`,
+then `docker compose up -d`.
 
 ## HTTPS
 
