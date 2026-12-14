@@ -1,6 +1,6 @@
 """One-time import of all readings from InfluxDB 2.x into SQLite.
 
-    read -rs INFLUX_TOKEN && export INFLUX_TOKEN
+    stty -echo; read -r INFLUX_TOKEN; stty echo; export INFLUX_TOKEN
     docker compose run --rm -e INFLUX_TOKEN dashboard python import_influx.py
 
 Settings (environment): INFLUX_URL, INFLUX_ORG_ID, INFLUX_BUCKET from .env,

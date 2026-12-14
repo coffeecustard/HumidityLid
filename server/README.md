@@ -125,10 +125,10 @@ The firmware stays unchanged throughout.
 1. Set `WRITE_TOKEN` in `.env` to the token already in the device's `config.h`.
 2. Fill in the `INFLUX_*` settings in `.env` and import. The InfluxDB token
    (read access is enough) is given for this one run only, so it never sits in
-   `.env` or in the running dashboard; `read -rs` also keeps it out of your
+   `.env` or in the running dashboard; typing it at a prompt also keeps it out of your
    shell history:
    ```sh
-   read -rs INFLUX_TOKEN && export INFLUX_TOKEN   # paste the token, press Enter
+   stty -echo; read -r INFLUX_TOKEN; stty echo; export INFLUX_TOKEN   # paste the token, press Enter
    docker compose run --rm -e INFLUX_TOKEN dashboard python import_influx.py
    ```
    It prints rows read, inserted and skipped, and the first and last
