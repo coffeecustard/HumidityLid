@@ -282,7 +282,8 @@ function setText(el, selector, text) {
 }
 
 function drawStatus(view, now) {
-  const s = statusSummary(view.entry, now, status.no_data_hours, status.humidity_levels);
+  const s = statusSummary(view.entry, now, status.no_data_hours, status.humidity_levels,
+    status.battery_low_pct);
   const card = view.el.querySelector(".status-card");
   card.classList.toggle("stale", s.stale);
 

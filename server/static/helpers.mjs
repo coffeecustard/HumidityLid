@@ -1,8 +1,6 @@
 /* Pure helpers for the HumidityLid page (no DOM). Imported by app.js and by
    tests/helpers.test.mjs (run: node --test tests/). */
 
-const BATTERY_LOW_PCT = 20;
-
 /** { name: position } for the `columns` list that /api/readings returns. */
 export function columnIndex(columns) {
   const col = {};
@@ -125,9 +123,9 @@ export function tooltipLines(p, col) {
 /**
  * Everything the status card shows for one /api/status location entry.
  * now: server time in seconds; noDataHours: when the last reading counts as old;
- * levels: status.humidity_levels.
+ * levels: status.humidity_levels; batteryLowPct: status.battery_low_pct (low at or below).
  */
-export function statusSummary(entry, now, noDataHours, levels) {
+export function statusSummary(entry, now, noDataHours, levels, batteryLowPct) {
   const value = (name) => {
     const v = entry.values && entry.values[name];
     return v ? v.value : null;
@@ -145,7 +143,7 @@ export function statusSummary(entry, now, noDataHours, levels) {
     ageText: "Last reading " + formatAge(ageSeconds),
     battery,
     batteryText: fmt(battery, 0, "%"),
-    batteryLow: battery !== null && battery < BATTERY_LOW_PCT,
+    batteryLow: battery !== null && battery <= batteryLowPct,
     voltageText: fmt(value("battery_voltage"), 2, " V"),
     temperatureText: fmt(value("temperature"), 1, " °C"),
   };

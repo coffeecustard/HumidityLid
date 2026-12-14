@@ -299,7 +299,7 @@ class WeeklyTest(CheckerTestBase):
         self.assertNotIn("battery", message)
 
     def test_low_battery_still_a_problem(self):
-        self.add(NOW - HOUR, "bucket", humidity=12.4, battery=notify.GOOD_BATTERY_ABOVE)
+        self.add(NOW - HOUR, "bucket", humidity=12.4, battery=readings.BATTERY_LOW_PCT)
         _, message, good = notify.weekly_message(self.status(), NOW, 24)
         self.assertFalse(good)
         self.assertIn("bucket battery is 30%", message)

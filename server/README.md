@@ -103,8 +103,10 @@ dashboard adds only these, per location:
   It says "All good" only if every location is Dry (below the Watch level,
   currently 15%), above 30% battery (when it reports one) and not stale;
   otherwise "Check:" and what to look at. The humidity levels (Dry, Watch,
-  Warning, Critical) are defined once in `readings.py` (`HUMIDITY_LEVELS`), and
-  the page's gauge and chart lines use the same ones.
+  Warning, Critical) and the low-battery limit are defined once in
+  `readings.py` (`HUMIDITY_LEVELS`, `BATTERY_LOW_PCT`, the same 30% as the
+  firmware's battery warning), and the page's gauge, chart lines and battery
+  icon use the same ones.
 
 "No data" alerts for a location start once its device has written to the
 dashboard itself, so history from the import never alerts, however long the

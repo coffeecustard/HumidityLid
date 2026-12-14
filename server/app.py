@@ -188,6 +188,7 @@ def make_app(token, db_path, no_data_hours=DEFAULT_NO_DATA_HOURS, static_dir=STA
             "now": int(clock()),
             "no_data_hours": no_data_hours,
             "humidity_levels": readings.HUMIDITY_LEVELS,
+            "battery_low_pct": readings.BATTERY_LOW_PCT,
             "locations": locations,
         }, head=head)
 

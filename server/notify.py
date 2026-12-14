@@ -32,10 +32,9 @@ CHECK_SECONDS = 60
 NTFY_TIMEOUT = 10
 BACKUP_KEEP = 7
 
-# Weekly "All good" needs every location below this humidity and, if it reports
-# a battery, above this battery. The humidity limit is where "Dry" ends.
-GOOD_HUMIDITY_BELOW = readings.HUMIDITY_LEVELS[1]["from"]
-GOOD_BATTERY_ABOVE = 30
+# Weekly "All good" needs every location below this humidity (where "Dry" ends,
+# at the Watch level) and, if it reports a battery, above readings.BATTERY_LOW_PCT.
+GOOD_HUMIDITY_BELOW = next(lv["from"] for lv in readings.HUMIDITY_LEVELS if lv["key"] == "watch")
 
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 TOPIC_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -154,7 +153,7 @@ def weekly_message(locations, now, no_data_hours, live=None):
             problems.append(f"{name} has no humidity reading")
         elif humidity >= GOOD_HUMIDITY_BELOW:
             problems.append(f"{name} humidity is {_pct(humidity)}")
-        if battery is not None and battery <= GOOD_BATTERY_ABOVE:
+        if battery is not None and battery <= readings.BATTERY_LOW_PCT:
             problems.append(f"{name} battery is {_pct(battery)}")
     status = "; ".join(summaries)
     if not problems:

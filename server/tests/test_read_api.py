@@ -69,7 +69,8 @@ class ReadApiTest(unittest.TestCase):
         status, data = self.client.json("/api/status")
         self.assertEqual(status, 200)
         self.assertEqual(data, {"now": NOW, "no_data_hours": 24,
-                                "humidity_levels": readings.HUMIDITY_LEVELS, "locations": []})
+                                "humidity_levels": readings.HUMIDITY_LEVELS,
+                                "battery_low_pct": readings.BATTERY_LOW_PCT, "locations": []})
 
     def test_status_humidity_levels(self):
         _, data = self.client.json("/api/status")

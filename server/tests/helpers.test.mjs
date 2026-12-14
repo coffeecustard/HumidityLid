@@ -91,7 +91,7 @@ const v = (value) => ({ value, ts: 0 });
 test("statusSummary formats a normal reading", () => {
   const s = app.statusSummary(entry(1000, {
     humidity: v(12.44), temperature: v(21.26), battery_pct: v(71.4), battery_voltage: v(3.891),
-  }), 1000 + 2 * 3600, 24, LEVELS);
+  }), 1000 + 2 * 3600, 24, LEVELS, 30);
   assert.equal(s.humidityText, "12.4%");
   assert.equal(s.level.key, "dry");
   assert.equal(s.stale, false);
@@ -119,7 +119,13 @@ test("statusSummary caps battery at 100 and handles missing values", () => {
   assert.equal(s.level.key, "none");
   assert.equal(s.voltageText, "–");
   assert.equal(s.temperatureText, "–");
-  assert.equal(app.statusSummary(entry(0, { battery_pct: v(12) }), 0, 24, LEVELS).batteryLow, true);
+});
+
+test("statusSummary marks battery low at or below the limit", () => {
+  const low = (pct) => app.statusSummary(entry(0, { battery_pct: v(pct) }), 0, 24, LEVELS, 30).batteryLow;
+  assert.equal(low(12), true);
+  assert.equal(low(30), true);
+  assert.equal(low(30.5), false);
 });
 
 test("removedViews returns the views whose location is gone", () => {
