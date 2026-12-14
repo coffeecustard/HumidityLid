@@ -4,14 +4,22 @@ import datetime
 import os
 import sqlite3
 
-SCHEMA = """
+import readings
+
+DEFAULT_DB_PATH = "/data/humiditylid.db"
+
+VALUE_COLUMNS = tuple(readings.FIELDS)
+_COLUMNS = ("location", "ts") + VALUE_COLUMNS
+
+_VALUE_DDL = "\n".join(f"  {c} REAL," for c in VALUE_COLUMNS)
+
+# CREATE TABLE IF NOT EXISTS does not alter an existing table: adding a field
+# to readings.FIELDS later also needs an ALTER TABLE readings ADD COLUMN.
+SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS readings (
-  location        TEXT    NOT NULL,
-  ts              INTEGER NOT NULL,  -- Unix seconds, UTC
-  temperature     REAL,
-  humidity        REAL,
-  battery_pct     REAL,
-  battery_voltage REAL,
+  location TEXT    NOT NULL,
+  ts       INTEGER NOT NULL,  -- Unix seconds, UTC
+{_VALUE_DDL}
   PRIMARY KEY (location, ts)
 );
 
@@ -21,6 +29,12 @@ CREATE TABLE IF NOT EXISTS notify_state (
   value TEXT NOT NULL
 );
 """
+
+_INSERT = (
+    f"INSERT OR IGNORE INTO readings ({', '.join(_COLUMNS)}) "
+    f"VALUES ({', '.join('?' for _ in _COLUMNS)})"
+)
+_SELECT_SERIES = f"SELECT ts, {', '.join(VALUE_COLUMNS)} FROM readings "
 
 BACKUP_PREFIX = "humiditylid-"
 BACKUP_SUFFIX = ".db"
@@ -57,12 +71,7 @@ def insert_reading(conn, r, live=False):
     start only once a location has written to the dashboard itself.
     Commits before returning, so a True/False result means the data is durable.
     """
-    cur = conn.execute(
-        "INSERT OR IGNORE INTO readings "
-        "(location, ts, temperature, humidity, battery_pct, battery_voltage) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
-        (r.location, r.ts, r.temperature, r.humidity, r.battery_pct, r.battery_voltage),
-    )
+    cur = conn.execute(_INSERT, tuple(r))
     stored = cur.rowcount == 1
     if live:
         conn.execute(
@@ -71,6 +80,14 @@ def insert_reading(conn, r, live=False):
         )
     conn.commit()
     return stored
+
+
+def insert_many(conn, rows):
+    """Insert reading tuples, skipping duplicates. Commits; returns the number stored."""
+    before = conn.total_changes
+    conn.executemany(_INSERT, rows)
+    conn.commit()
+    return conn.total_changes - before
 
 
 def live_locations(conn):
@@ -134,9 +151,6 @@ def backup(db_path, backup_dir, keep=7, today=None):
     return dest_path
 
 
-VALUE_COLUMNS = ("temperature", "humidity", "battery_pct", "battery_voltage")
-
-
 def latest_status(conn):
     """Latest state per location.
 
@@ -150,7 +164,7 @@ def latest_status(conn):
     ).fetchall():
         entry = {"location": location, "last_seen": last_seen, "values": {}}
         for column in VALUE_COLUMNS:
-            # column comes from the fixed tuple above, never from input.
+            # column comes from readings.FIELDS, never from input.
             row = conn.execute(
                 f"SELECT ts, {column} FROM readings "
                 f"WHERE location = ? AND {column} IS NOT NULL ORDER BY ts DESC LIMIT 1",
@@ -162,17 +176,15 @@ def latest_status(conn):
 
 
 def readings_since(conn, location, since=None):
-    """Rows [ts, temperature, humidity, battery_pct, battery_voltage] in time order."""
+    """Rows [ts, *VALUE_COLUMNS] in time order."""
     if since is None:
         cur = conn.execute(
-            "SELECT ts, temperature, humidity, battery_pct, battery_voltage FROM readings "
-            "WHERE location = ? ORDER BY ts",
+            _SELECT_SERIES + "WHERE location = ? ORDER BY ts",
             (location,),
         )
     else:
         cur = conn.execute(
-            "SELECT ts, temperature, humidity, battery_pct, battery_voltage FROM readings "
-            "WHERE location = ? AND ts >= ? ORDER BY ts",
+            _SELECT_SERIES + "WHERE location = ? AND ts >= ? ORDER BY ts",
             (location, since),
         )
     return [list(row) for row in cur]

@@ -152,7 +152,7 @@ class ImportTest(unittest.TestCase):
 
     def test_existing_dashboard_row_is_not_overwritten(self):
         import db
-        from app import Reading
+        from readings import Reading
         db.init_db(self.db_path)
         conn = db.connect(self.db_path)
         db.insert_reading(conn, Reading("bucket", 1777802400, 1.0, 2.0, 3.0, 3.5))

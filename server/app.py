@@ -15,22 +15,19 @@ import argparse
 import hmac
 import json
 import logging
-import math
 import os
-import re
 import sqlite3
 import sys
 import time
 import urllib.parse
-from typing import NamedTuple, Optional
 
 import db
 import notify
+from readings import LOCATION_RE, parse_line_reason
 
 log = logging.getLogger("humiditylid")
 
 MAX_BODY_BYTES = 4096
-DEFAULT_DB_PATH = "/data/humiditylid.db"
 DEFAULT_PORT = 8080
 DEFAULT_NO_DATA_HOURS = 24
 # Readings dated further ahead of the server clock are dropped: one bad
@@ -63,112 +60,6 @@ SECURITY_HEADERS = [
      "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
      "form-action 'none'"),
 ]
-
-LOCATION_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
-NUMBER_RE = re.compile(r"^-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$")
-INT_FIELD_RE = re.compile(r"^-?\d+i$")
-TS_RE = re.compile(r"^\d{1,12}$")
-
-# field name -> (min, max), inclusive
-RANGES = {
-    "temperature": (-40.0, 85.0),
-    "humidity": (0.0, 100.0),
-    "battery_pct": (0.0, 120.0),
-    "battery_voltage": (0.0, 5.0),
-}
-
-
-class Reading(NamedTuple):
-    location: str
-    ts: int
-    temperature: Optional[float]
-    humidity: Optional[float]
-    battery_pct: Optional[float]
-    battery_voltage: Optional[float]
-
-
-def _parse_number(text):
-    if INT_FIELD_RE.match(text):
-        return float(int(text[:-1]))
-    if NUMBER_RE.match(text):
-        value = float(text)
-        return value if math.isfinite(value) else None
-    return None  # nan, inf, strings, booleans, empty
-
-
-def clean_values(fields):
-    """Validate the four measurement fields from a {name: text} dict.
-
-    Returns ({name: float | None}, problems). A missing, unreadable or
-    out-of-range value becomes None and is named in problems.
-    """
-    values, problems = {}, []
-    for name, (lo, hi) in RANGES.items():
-        value = None
-        text = fields.get(name)
-        if text is None or text == "":
-            problems.append(f"missing {name}")
-        else:
-            value = _parse_number(text)
-            if value is None:
-                problems.append(f"unreadable {name}")
-            elif not lo <= value <= hi:
-                problems.append(f"{name} out of range")
-                value = None
-        values[name] = value
-    return values, problems
-
-
-def parse_line(line):
-    """Parse one line of InfluxDB line protocol as the firmware sends it.
-
-    Returns a Reading, or None if the line cannot be stored at all.
-    A value that is unreadable or out of range becomes None in the Reading.
-    """
-    reading, _ = parse_line_reason(line)
-    return reading
-
-
-def parse_line_reason(line):
-    """Like parse_line, but returns (Reading | None, problems).
-
-    problems is a list of strings: why the line was dropped, or which values
-    were dropped from a reading that is still stored.
-    """
-    parts = line.strip().split(" ")
-    if len(parts) != 3:
-        return None, ["expected 'measurement,tags fields timestamp'"]
-    head, fields_text, ts_text = parts
-
-    head_parts = head.split(",")
-    if head_parts[0] != "environment":
-        return None, ["measurement is not 'environment'"]
-    tags = {}
-    for tag in head_parts[1:]:
-        key, sep, value = tag.partition("=")
-        if not sep:
-            return None, ["malformed tag"]
-        tags[key] = value
-    location = tags.get("location", "")
-    if not LOCATION_RE.match(location):
-        return None, ["invalid location"]
-
-    if not TS_RE.match(ts_text) or int(ts_text) <= 0:
-        return None, ["invalid timestamp"]
-
-    fields = {}
-    for field in fields_text.split(","):
-        key, sep, value = field.partition("=")
-        if sep:
-            fields[key] = value
-
-    values, problems = clean_values(fields)
-
-    if all(v is None for v in values.values()):
-        return None, problems + ["no readable values"]
-
-    return Reading(location=location, ts=int(ts_text), **values), problems
-
 
 def _respond(start_response, status, body=b"", content_type="text/plain; charset=utf-8",
              extra_headers=(), head=False):
@@ -386,7 +277,7 @@ def main(argv=None):
     if not token:
         log.error("WRITE_TOKEN is empty; refusing to start")
         return 2
-    db_path = os.environ.get("DB_PATH") or DEFAULT_DB_PATH
+    db_path = os.environ.get("DB_PATH") or db.DEFAULT_DB_PATH
     try:
         no_data_hours = float(os.environ.get("NO_DATA_HOURS") or DEFAULT_NO_DATA_HOURS)
         if not no_data_hours > 0:

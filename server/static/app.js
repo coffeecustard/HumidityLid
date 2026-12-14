@@ -9,8 +9,6 @@
     { value: 18, color: "--warning" },
     { value: 20, color: "--critical" },
   ];
-  // Column positions in /api/readings points: [ts, temperature, humidity, battery_pct, battery_voltage]
-  const COL = { ts: 0, temperature: 1, humidity: 2, battery_pct: 3, battery_voltage: 4 };
   const PLOT_LEFT = 40;  // px, grid left edge (both panels and the slider)
   const PLOT_RIGHT = 12; // px, grid right margin
   const MIN_ZOOM_SPAN = 3600 * 1000; // do not zoom in past one hour
@@ -29,18 +27,26 @@
 
   // ---------- pure helpers (no DOM) ----------
 
+  /** { name: position } for the `columns` list that /api/readings returns. */
+  function columnIndex(columns) {
+    const col = {};
+    columns.forEach((name, i) => { col[name] = i; });
+    return col;
+  }
+
   /**
    * Turn API points into ECharts [timeMs, value] pairs for one column.
+   * col: columnIndex() of the response; name: the column to plot.
    * Missing values are skipped; a null point is inserted where consecutive
    * values are more than gapMs apart, so the line breaks there.
    */
-  function seriesData(points, col, gapMs, transform) {
+  function seriesData(points, col, name, gapMs, transform) {
     const out = [];
     let prev = null;
     for (const p of points) {
-      const v = p[col];
+      const v = p[col[name]];
       if (v === null || v === undefined) continue;
-      const t = p[COL.ts] * 1000;
+      const t = p[col.ts] * 1000;
       if (prev !== null && t - prev > gapMs) out.push([prev + (t - prev) / 2, null]);
       out.push([t, transform ? transform(v) : v]);
       prev = t;
@@ -49,17 +55,17 @@
   }
 
   /** The point whose time is closest to timeMs (points sorted by time), or null. */
-  function nearestPoint(points, timeMs) {
+  function nearestPoint(points, col, timeMs) {
     if (!points.length) return null;
     let lo = 0;
     let hi = points.length - 1;
     const t = timeMs / 1000;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
-      if (points[mid][COL.ts] < t) lo = mid + 1;
+      if (points[mid][col.ts] < t) lo = mid + 1;
       else hi = mid;
     }
-    if (lo > 0 && Math.abs(points[lo - 1][COL.ts] - t) <= Math.abs(points[lo][COL.ts] - t)) lo -= 1;
+    if (lo > 0 && Math.abs(points[lo - 1][col.ts] - t) <= Math.abs(points[lo][col.ts] - t)) lo -= 1;
     return points[lo];
   }
 
@@ -118,6 +124,17 @@
     return value === null || value === undefined ? "–" : value.toFixed(digits) + unit;
   }
 
+  /** Tooltip lines (after the date) for one API point. */
+  function tooltipLines(p, col) {
+    const battery = p[col.battery_pct];
+    return [
+      "Humidity " + fmt(p[col.humidity], 1, " %"),
+      "Temperature " + fmt(p[col.temperature], 1, " °C"),
+      "Battery " + fmt(battery === null ? null : Math.min(battery, 100), 0, " %") +
+        " (" + fmt(p[col.battery_voltage], 2, " V") + ")",
+    ];
+  }
+
   /**
    * Everything the status card shows for one /api/status location entry.
    * now: server time in seconds; noDataHours: when the last reading counts as old.
@@ -148,7 +165,8 @@
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
-      seriesData, nearestPoint, pinchWindow, levelFor, formatAge, arcPath, fmt, statusSummary,
+      columnIndex, seriesData, nearestPoint, pinchWindow, levelFor, formatAge, arcPath, fmt,
+      tooltipLines, statusSummary,
     };
     return; // loaded by a test runner, not a browser
   }
@@ -171,8 +189,9 @@
       card: cssVar("--card"),
     };
     const points = data.points;
+    const col = columnIndex(data.columns);
     const xMin = rangeName === "all"
-      ? (points.length ? points[0][COL.ts] * 1000 : data.to * 1000 - GAP_MS)
+      ? (points.length ? points[0][col.ts] * 1000 : data.to * 1000 - GAP_MS)
       : data.from * 1000;
     const xMax = data.to * 1000;
 
@@ -235,16 +254,10 @@
         formatter: (params) => {
           const list = Array.isArray(params) ? params : [params];
           if (!list.length) return "";
-          const p = nearestPoint(points, list[0].axisValue);
+          const p = nearestPoint(points, col, list[0].axisValue);
           if (!p) return "";
-          const when = new Date(p[COL.ts] * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-          return [
-            "<strong>" + when + "</strong>",
-            "Humidity " + fmt(p[COL.humidity], 1, " %"),
-            "Temperature " + fmt(p[COL.temperature], 1, " °C"),
-            "Battery " + fmt(p[COL.battery_pct] === null ? null : Math.min(p[COL.battery_pct], 100), 0, " %") +
-              " (" + fmt(p[COL.battery_voltage], 2, " V") + ")",
-          ].join("<br>");
+          const when = new Date(p[col.ts] * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+          return ["<strong>" + when + "</strong>"].concat(tooltipLines(p, col)).join("<br>");
         },
       },
       dataZoom: [
@@ -286,7 +299,7 @@
           connectNulls: false,
           lineStyle: { width: 2, color: c.humidity },
           itemStyle: { color: c.humidity },
-          data: seriesData(points, COL.humidity, GAP_MS),
+          data: seriesData(points, col, "humidity", GAP_MS),
           markLine: {
             silent: true,
             symbol: "none",
@@ -307,7 +320,7 @@
           connectNulls: false,
           lineStyle: { width: 2, color: c.battery },
           itemStyle: { color: c.battery },
-          data: seriesData(points, COL.battery_pct, GAP_MS, (v) => Math.min(v, 100)),
+          data: seriesData(points, col, "battery_pct", GAP_MS, (v) => Math.min(v, 100)),
         },
       ],
     };

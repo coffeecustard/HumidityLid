@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import app  # noqa: E402
 import db  # noqa: E402
-from app import Reading  # noqa: E402
+from readings import Reading  # noqa: E402
 
 NOW = 1797148800  # 2026-12-13 08:00 UTC
 TOKEN = "test-token"

@@ -4,9 +4,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from app import Reading, parse_line  # noqa: E402
+from readings import FIELDS, Reading, parse_line_reason  # noqa: E402
 
-FIELDS = ("temperature", "humidity", "battery_pct", "battery_voltage")
 FIRMWARE_LINE = (
     "environment,location=bucket "
     "temperature=21.30,humidity=12.40,battery_pct=71.0,battery_voltage=3.89 1797196800"
@@ -17,6 +16,11 @@ def line(temperature="21.30", humidity="12.40", battery_pct="71.0",
          battery_voltage="3.89", location="bucket", ts="1797196800"):
     return (f"environment,location={location} temperature={temperature},humidity={humidity},"
             f"battery_pct={battery_pct},battery_voltage={battery_voltage} {ts}")
+
+
+def parse_line(text):
+    """The Reading alone, or None if the line was dropped."""
+    return parse_line_reason(text)[0]
 
 
 class ParseLineTest(unittest.TestCase):

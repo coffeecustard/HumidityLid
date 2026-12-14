@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import app  # noqa: E402
 import db  # noqa: E402
 import notify  # noqa: E402
+import readings  # noqa: E402
 
 TZ = datetime.timezone(datetime.timedelta(hours=-5))  # fixed offset keeps tests DST-free
 HOUR = 3600
@@ -69,7 +70,7 @@ class CheckerTestBase(unittest.TestCase):
         """Store a reading as the device would (live) or as the import does."""
         conn = db.connect(self.db_path)
         try:
-            db.insert_reading(conn, app.Reading(location, ts, 21.3, humidity, battery, 3.89), live=live)
+            db.insert_reading(conn, readings.Reading(location, ts, 21.3, humidity, battery, 3.89), live=live)
         finally:
             conn.close()
 
@@ -385,7 +386,7 @@ class NtfySenderTest(unittest.TestCase):
             path = os.path.join(tmp, "t.db")
             db.init_db(path)
             conn = db.connect(path)
-            db.insert_reading(conn, app.Reading("bucket", NOW, 21.0, 12.0, 70.0, 3.9), live=True)
+            db.insert_reading(conn, readings.Reading("bucket", NOW, 21.0, 12.0, 70.0, 3.9), live=True)
             conn.close()
             checker = notify.Checker(path, notify.ntfy_sender(fake.url + "/topic"), 24, SUN, (18, 0), tz=TZ)
             try:

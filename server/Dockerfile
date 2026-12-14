@@ -10,7 +10,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py db.py notify.py import_influx.py ./
+COPY app.py db.py notify.py readings.py import_influx.py ./
 COPY static ./static
 
 # Non-root. Compose sets the real user from PUID/PGID; /data must be writable by it.

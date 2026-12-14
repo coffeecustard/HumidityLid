@@ -8,7 +8,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import db  # noqa: E402
-from app import Reading  # noqa: E402
+from readings import Reading  # noqa: E402
 
 
 class DbTest(unittest.TestCase):

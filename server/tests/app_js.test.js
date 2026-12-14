@@ -29,6 +29,43 @@ test("arcPath runs left to right over the top and pins values above max", () => 
   assert.equal(app.arcPath(150, 144, 100, -5, 30, 30), app.arcPath(150, 144, 100, 0, 30, 30));
 });
 
+// As /api/readings returns them; the helpers must follow `columns`, not fixed positions.
+const COLUMNS = ["ts", "temperature", "humidity", "battery_pct", "battery_voltage"];
+const col = app.columnIndex(COLUMNS);
+
+test("columnIndex maps names to positions", () => {
+  assert.deepEqual(col, { ts: 0, temperature: 1, humidity: 2, battery_pct: 3, battery_voltage: 4 });
+  assert.deepEqual(app.columnIndex(["humidity", "ts"]), { humidity: 0, ts: 1 });
+});
+
+test("seriesData skips missing values and breaks lines across gaps", () => {
+  const points = [[100, 20, 11, 70, 3.9], [200, 20, null, 70, 3.9], [300, 20, 12, 130, 3.9], [1000, 20, 13, 70, 3.9]];
+  assert.deepEqual(app.seriesData(points, col, "humidity", 500 * 1000),
+    [[100000, 11], [300000, 12], [650000, null], [1000000, 13]]);
+  assert.deepEqual(app.seriesData(points, col, "battery_pct", 1e9, (x) => Math.min(x, 100)),
+    [[100000, 70], [200000, 70], [300000, 100], [1000000, 70]]);
+  // Reordered columns give the same series.
+  const swapped = points.map((p) => [p[2], p[0]]);
+  assert.deepEqual(app.seriesData(swapped, app.columnIndex(["humidity", "ts"]), "humidity", 500 * 1000),
+    app.seriesData(points, col, "humidity", 500 * 1000));
+});
+
+test("nearestPoint picks the closest time", () => {
+  const points = [[100], [200], [400]].map((p) => p.concat([20, 11, 70, 3.9]));
+  assert.equal(app.nearestPoint([], col, 0), null);
+  assert.equal(app.nearestPoint(points, col, 149 * 1000)[0], 100);
+  assert.equal(app.nearestPoint(points, col, 150 * 1000)[0], 100);
+  assert.equal(app.nearestPoint(points, col, 310 * 1000)[0], 400);
+  assert.equal(app.nearestPoint(points, col, 9999 * 1000)[0], 400);
+});
+
+test("tooltipLines formats a point and caps battery at 100", () => {
+  assert.deepEqual(app.tooltipLines([0, 21.26, 12.44, 108, 3.891], col),
+    ["Humidity 12.4 %", "Temperature 21.3 °C", "Battery 100 % (3.89 V)"]);
+  assert.deepEqual(app.tooltipLines([0, null, null, null, null], col),
+    ["Humidity –", "Temperature –", "Battery – (–)"]);
+});
+
 const entry = (lastSeen, values) => ({ location: "bucket", last_seen: lastSeen, values });
 const v = (value) => ({ value, ts: 0 });
 

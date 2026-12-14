@@ -21,9 +21,8 @@ import urllib.parse
 import urllib.request
 
 import db
-from app import DEFAULT_DB_PATH, LOCATION_RE, Reading, clean_values
+from readings import FIELDS, LOCATION_RE, Reading, clean_values
 
-FIELDS = ("temperature", "humidity", "battery_pct", "battery_voltage")
 BATCH_SIZE = 1000
 TIMEOUT_SECONDS = 300
 
@@ -35,7 +34,7 @@ def flux_string(value):
 
 
 def build_query(bucket):
-    keep = ", ".join(json.dumps(c) for c in ("_time", "location") + FIELDS)
+    keep = ", ".join(json.dumps(c) for c in ("_time", "location", *FIELDS))
     return (
         f"from(bucket: {flux_string(bucket)})\n"
         "  |> range(start: 0)\n"
@@ -138,15 +137,7 @@ def run_import(lines, db_path, out=None):
         batch = []
 
         def flush():
-            before = conn.total_changes
-            conn.executemany(
-                "INSERT OR IGNORE INTO readings "
-                "(location, ts, temperature, humidity, battery_pct, battery_voltage) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                batch,
-            )
-            conn.commit()
-            added = conn.total_changes - before
+            added = db.insert_many(conn, batch)
             stats["inserted"] += added
             stats["duplicate"] += len(batch) - added
             batch.clear()
@@ -198,7 +189,7 @@ def main():
     if missing:
         print(f"Missing settings: {', '.join(missing)}", file=sys.stderr)
         return 2
-    db_path = os.environ.get("DB_PATH") or DEFAULT_DB_PATH
+    db_path = os.environ.get("DB_PATH") or db.DEFAULT_DB_PATH
 
     print(f"Importing bucket {settings['INFLUX_BUCKET']!r} into {db_path}")
     try:
