@@ -24,7 +24,7 @@ import urllib.parse
 import db
 import notify
 import readings
-from readings import LOCATION_RE, parse_line_reason
+from readings import LOCATION_RE, parse_line
 
 log = logging.getLogger("humiditylid")
 
@@ -147,7 +147,7 @@ def make_app(token, db_path, no_data_hours=DEFAULT_NO_DATA_HOURS, static_dir=STA
         for line in text.splitlines():
             if not line.strip():
                 continue
-            reading, problems = parse_line_reason(line)
+            reading, problems = parse_line(line)
             if reading is None:
                 log.warning("dropped reading (%s): %r", "; ".join(problems), line[:200])
             else:

@@ -78,7 +78,7 @@ def clean_values(fields):
     return values, problems
 
 
-def parse_line_reason(line):
+def parse_line(line):
     """Parse one line of InfluxDB line protocol as the firmware sends it.
 
     Returns (Reading | None, problems). The Reading is None if the line
