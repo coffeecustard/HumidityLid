@@ -36,6 +36,46 @@ class DbTest(unittest.TestCase):
     def test_init_is_idempotent(self):
         db.init_db(self.path)
 
+    def _index_names(self):
+        conn = db.connect(self.path)
+        try:
+            return {r[0] for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'readings'")}
+        finally:
+            conn.close()
+
+    def test_status_lookups_use_partial_indexes(self):
+        conn = db.connect(self.path)
+        try:
+            db.insert_reading(conn, Reading("bucket", 1, 20.0, 10.0, None, None))
+            # Capture the exact per-column queries latest_status runs.
+            statements = []
+            conn.set_trace_callback(statements.append)
+            db.latest_status(conn)
+            conn.set_trace_callback(None)
+            for column in db.VALUE_COLUMNS:
+                with self.subTest(column=column):
+                    sql = next(s for s in statements
+                               if f"{column} IS NOT NULL" in s and "LIMIT 1" in s)
+                    plan = " ".join(r[3] for r in conn.execute("EXPLAIN QUERY PLAN " + sql))
+                    self.assertIn(f"USING INDEX readings_{column}_ts", plan)
+        finally:
+            conn.close()
+
+    def test_init_adds_indexes_to_existing_database(self):
+        conn = db.connect(self.path)
+        try:
+            for column in db.VALUE_COLUMNS:
+                conn.execute(f"DROP INDEX readings_{column}_ts")
+            db.insert_reading(conn, Reading("bucket", 1, 20.0, 10.0, None, None))
+        finally:
+            conn.close()
+        expected = {f"readings_{c}_ts" for c in db.VALUE_COLUMNS}
+        self.assertFalse(expected & self._index_names())
+        db.init_db(self.path)
+        db.init_db(self.path)
+        self.assertLessEqual(expected, self._index_names())
+
     def test_insert_and_duplicate(self):
         r = Reading("bucket", 1797196800, 21.3, 12.4, 71.0, 3.89)
         conn = db.connect(self.path)

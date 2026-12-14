@@ -28,7 +28,12 @@ CREATE TABLE IF NOT EXISTS notify_state (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
-"""
+""" + "".join(
+    # So latest_status finds a column's newest value without scanning a
+    # location's whole history when that column is always NULL there.
+    f"CREATE INDEX IF NOT EXISTS readings_{c}_ts ON readings(location, ts) WHERE {c} IS NOT NULL;\n"
+    for c in VALUE_COLUMNS
+)
 
 _INSERT = (
     f"INSERT OR IGNORE INTO readings ({', '.join(_COLUMNS)}) "
