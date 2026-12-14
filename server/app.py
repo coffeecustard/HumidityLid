@@ -27,6 +27,9 @@ from readings import LOCATION_RE, parse_line_reason
 
 log = logging.getLogger("humiditylid")
 
+# Request body cap. waitress enforces it (max_request_body_size in main), since
+# it buffers the whole body before the app runs; _read_body's bounded read is a
+# backstop for other WSGI servers and the tests.
 MAX_BODY_BYTES = 4096
 DEFAULT_PORT = 8080
 DEFAULT_NO_DATA_HOURS = 24
@@ -117,16 +120,7 @@ def _authorized(environ, token):
 
 def _read_body(environ):
     """Return the body bytes, or None if it is larger than MAX_BODY_BYTES."""
-    try:
-        length = int(environ.get("CONTENT_LENGTH") or 0)
-    except ValueError:
-        length = 0
-    if length < 0:
-        length = 0
-    if length > MAX_BODY_BYTES:
-        return None
-    stream = environ["wsgi.input"]
-    data = stream.read(min(length, MAX_BODY_BYTES + 1)) if length else stream.read(MAX_BODY_BYTES + 1)
+    data = environ["wsgi.input"].read(MAX_BODY_BYTES + 1)
     if len(data) > MAX_BODY_BYTES:
         return None
     return data
