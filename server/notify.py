@@ -217,47 +217,45 @@ class Checker:
         self._check_backup(now)
 
     def _check_no_data(self, conn, entry, now):
+        # State: key present = a "No data" alert was sent; the value is the
+        # last_seen it was sent for. Key absent = nothing outstanding.
         name = entry["location"]
         key = NO_DATA_PREFIX + name
         last_seen = entry["last_seen"]
-        stale = now - last_seen > self.no_data_hours * 3600
         raw = db.get_state(conn, key)
-        state = json.loads(raw) if raw else None
+        if raw is not None and raw.startswith("{"):
+            # Older versions stored JSON {"alerted", "silent", "last_seen"}.
+            # Only alerted=true means an alert is outstanding; drop the rest.
+            old = json.loads(raw)
+            raw = str(old["last_seen"]) if old.get("alerted") else None
+            if raw is None:
+                db.delete_state(conn, key)
+        alerted_at = int(raw) if raw is not None else None
 
-        if state is None:
-            # First check since this location went live: note it without
-            # sending anything. If it is somehow already old, stay quiet
-            # until it sends again.
-            db.set_state(conn, key, json.dumps({"alerted": False, "silent": stale, "last_seen": last_seen}))
-            if stale:
-                log.info("%s: newest reading is already old; no alert for this one", name)
+        if alerted_at is None:
+            if now - last_seen > self.no_data_hours * 3600:
+                when = _local(last_seen, self.tz).strftime("%Y-%m-%d %H:%M")
+                message = (f"No reading from {name} for {format_age(now - last_seen)}. "
+                           f"Last reading: {when}. Check the sensor's battery and WiFi.")
+                if self.send(f"No data from {name}", message, "high", "warning"):
+                    db.set_state(conn, key, str(last_seen))
             return
 
-        if state.get("alerted") or state.get("silent"):
-            if last_seen > state["last_seen"]:
-                if state.get("alerted"):
-                    gap = last_seen - state["last_seen"]
-                    humidity = _value(entry, "humidity")
-                    battery = _value(entry, "battery_pct")
-                    details = []
-                    if humidity is not None:
-                        details.append(f"humidity {humidity:.1f}%")
-                    if battery is not None:
-                        details.append(f"battery {_pct(min(battery, 100))}")
-                    message = f"New reading from {name} after {format_age(gap)} without data."
-                    if details:
-                        message += " Now " + ", ".join(details) + "."
-                    if not self.send(f"{name} back online", message, "default", "white_check_mark"):
-                        return  # retry at the next check
-                db.set_state(conn, key, json.dumps({"alerted": False, "silent": False, "last_seen": last_seen}))
-            return
-
-        if stale:
-            when = _local(last_seen, self.tz).strftime("%Y-%m-%d %H:%M")
-            message = (f"No reading from {name} for {format_age(now - last_seen)}. "
-                       f"Last reading: {when}. Check the sensor's battery and WiFi.")
-            if self.send(f"No data from {name}", message, "high", "warning"):
-                db.set_state(conn, key, json.dumps({"alerted": True, "silent": False, "last_seen": last_seen}))
+        if last_seen > alerted_at:
+            gap = last_seen - alerted_at
+            humidity = _value(entry, "humidity")
+            battery = _value(entry, "battery_pct")
+            details = []
+            if humidity is not None:
+                details.append(f"humidity {humidity:.1f}%")
+            if battery is not None:
+                details.append(f"battery {_pct(min(battery, 100))}")
+            message = f"New reading from {name} after {format_age(gap)} without data."
+            if details:
+                message += " Now " + ", ".join(details) + "."
+            if self.send(f"{name} back online", message, "default", "white_check_mark"):
+                db.delete_state(conn, key)
+            # On failure nothing changes, so the next check retries.
 
     def _check_weekly(self, conn, locations, live, now):
         slot = last_weekly_slot(now, self.weekly_day, *self.weekly_time, tz=self.tz)

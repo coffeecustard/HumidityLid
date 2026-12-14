@@ -121,6 +121,12 @@ def set_state(conn, key, value):
     conn.commit()
 
 
+def delete_state(conn, key):
+    """Remove key from notify_state, if present, and commit."""
+    conn.execute("DELETE FROM notify_state WHERE key = ?", (key,))
+    conn.commit()
+
+
 def backup(db_path, backup_dir, keep=7, today=None):
     """Copy the database with SQLite's backup API and keep the newest `keep` copies.
 
