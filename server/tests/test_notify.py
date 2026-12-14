@@ -2,7 +2,6 @@
 
 import datetime
 import http.server
-import json
 import os
 import sys
 import tempfile
@@ -211,32 +210,6 @@ class NoDataTest(CheckerTestBase):
         self.add(NOW)
         self.checker.run_once(NOW + 25 * HOUR)
         self.assertEqual(self.ntfy.titles(), ["No data from bucket"])
-
-    def test_old_json_alerted_then_back_online(self):
-        self.add(NOW)
-        self.set_state("no_data:bucket", json.dumps({"alerted": True, "silent": False, "last_seen": NOW}))
-        self.checker.run_once(NOW + 30 * HOUR)        # still stale: no repeat
-        self.assertEqual(self.ntfy.alerts(), [])
-        self.add(NOW + 31 * HOUR)
-        self.checker.run_once(NOW + 31 * HOUR + 60)
-        self.assertEqual(self.ntfy.titles(), ["bucket back online"])
-        self.assertIn("31 h", self.ntfy.alerts()[0]["message"])
-        self.assertIsNone(self.state("no_data:bucket"))
-
-    def test_old_json_not_alerted_treated_as_absent(self):
-        for value in ({"alerted": False, "silent": True, "last_seen": NOW},
-                      {"alerted": False, "silent": False, "last_seen": NOW}):
-            with self.subTest(value=value):
-                self.ntfy.sent.clear()
-                self.add(NOW)
-                self.set_state("no_data:bucket", json.dumps(value))
-                self.checker.run_once(NOW + HOUR)     # fresh: old state dropped
-                self.assertIsNone(self.state("no_data:bucket"))
-                self.assertEqual(self.ntfy.alerts(), [])
-                self.set_state("no_data:bucket", json.dumps(value))
-                self.checker.run_once(NOW + 25 * HOUR)  # stale: alerts
-                self.assertEqual(self.ntfy.titles(), ["No data from bucket"])
-                self.assertEqual(self.state("no_data:bucket"), str(NOW))
 
     def test_check_does_not_touch_readings(self):
         self.add(NOW)
@@ -554,7 +527,7 @@ class StateTableTest(unittest.TestCase):
             conn = db.connect(path)
             try:
                 self.assertIsNone(db.get_state(conn, "k"))
-                db.set_state(conn, "k", json.dumps({"a": 1}))
+                db.set_state(conn, "k", "1")
                 db.set_state(conn, "k", "2")
                 self.assertEqual(db.get_state(conn, "k"), "2")
                 db.delete_state(conn, "k")

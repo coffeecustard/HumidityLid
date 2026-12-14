@@ -14,7 +14,6 @@ the ingest path.
 """
 
 import datetime
-import json
 import logging
 import math
 import os
@@ -230,13 +229,6 @@ class Checker:
         key = NO_DATA_PREFIX + name
         last_seen = entry["last_seen"]
         raw = db.get_state(conn, key)
-        if raw is not None and raw.startswith("{"):
-            # Older versions stored JSON {"alerted", "silent", "last_seen"}.
-            # Only alerted=true means an alert is outstanding; drop the rest.
-            old = json.loads(raw)
-            raw = str(old["last_seen"]) if old.get("alerted") else None
-            if raw is None:
-                db.delete_state(conn, key)
         alerted_at = int(raw) if raw is not None else None
 
         if alerted_at is None:
