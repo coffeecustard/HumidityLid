@@ -85,6 +85,27 @@ class ParseLineTest(unittest.TestCase):
             "environment,location=bucket temperature=21.30,humidity=12.40,battery_pct=71.0 1797196800")
         self.assertEqual(r, Reading("bucket", 1797196800, 21.30, 12.40, 71.0, None))
 
+    def test_no_battery_fields_is_normal(self):
+        # CircuitPython without a battery monitor leaves both battery fields out.
+        r, problems = parse_line_reason(
+            "environment,location=bucket temperature=21.30,humidity=12.40 1797196800")
+        self.assertEqual(r, Reading("bucket", 1797196800, 21.30, 12.40, None, None))
+        self.assertEqual(problems, [])
+
+    def test_missing_humidity_or_temperature_reported(self):
+        _, problems = parse_line_reason(
+            "environment,location=bucket temperature=21.30 1797196800")
+        self.assertEqual(problems, ["missing humidity"])
+        _, problems = parse_line_reason(
+            "environment,location=bucket humidity=12.40 1797196800")
+        self.assertEqual(problems, ["missing temperature"])
+
+    def test_bad_battery_still_reported(self):
+        r, problems = parse_line_reason(line(battery_pct="120.1", battery_voltage="abc"))
+        self.assertIsNone(r.battery_pct)
+        self.assertIsNone(r.battery_voltage)
+        self.assertEqual(problems, ["battery_pct out of range", "unreadable battery_voltage"])
+
     def test_extra_field_ignored(self):
         r = parse_line(line(battery_voltage="3.89,rssi=-60"))
         self.assertEqual(r.battery_voltage, 3.89)

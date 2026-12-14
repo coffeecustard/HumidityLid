@@ -102,6 +102,18 @@ class WriteEndpointTest(unittest.TestCase):
                 self.assertEqual(self.request(body), 204)
         self.assertEqual(self.rows(), [c[2] for c in cases])
 
+    def test_no_battery_fields_stored_without_warning(self):
+        body = "environment,location=bucket temperature=21.30,humidity=12.40 1797196800"
+        with self.assertNoLogs("humiditylid", "WARNING"):
+            self.assertEqual(self.request(body), 204)
+        self.assertEqual(self.rows(), [("bucket", 1797196800, 21.3, 12.4, None, None)])
+
+    def test_out_of_range_battery_logged(self):
+        with self.assertLogs("humiditylid", "WARNING") as logs:
+            self.assertEqual(self.request(GOOD.replace("battery_pct=71.0", "battery_pct=150.0")), 204)
+        self.assertIn("battery_pct out of range", logs.output[0])
+        self.assertEqual(self.rows(), [("bucket", 1797196800, 21.3, 12.4, None, 3.89)])
+
     def test_three_bad_values_keep_fourth(self):
         body = ("environment,location=bucket temperature=nan,humidity=12.40,"
                 "battery_pct=nan,battery_voltage=9.99 1797196800")
