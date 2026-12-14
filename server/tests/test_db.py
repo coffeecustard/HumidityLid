@@ -33,6 +33,13 @@ class DbTest(unittest.TestCase):
                                 "battery_pct", "battery_voltage"])
         self.assertEqual(pk, ["location", "ts"])
 
+    def test_connect_sets_busy_timeout(self):
+        conn = db.connect(self.path)
+        try:
+            self.assertEqual(conn.execute("PRAGMA busy_timeout").fetchone()[0], 5000)
+        finally:
+            conn.close()
+
     def test_init_is_idempotent(self):
         db.init_db(self.path)
 
