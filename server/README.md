@@ -67,13 +67,16 @@ All in `.env`.
 |---|---|---|
 | `WRITE_TOKEN` | required | Token the ESP32 sends. The dashboard refuses to start without it |
 | `HOST_PORT` | `8087` | Port on the NAS. Set to `8086` at cutover |
-| `NTFY_HOST` | required | ntfy server, e.g. `http://your-nas-ip:8088` |
-| `NTFY_TOPIC` | required | ntfy topic |
+| `NTFY_HOST` | empty | ntfy server, e.g. `http://your-nas-ip:8088` |
+| `NTFY_TOPIC` | empty | ntfy topic |
 | `TZ` | `America/Detroit` | Time zone for the weekly message, backups and message times |
 | `NO_DATA_HOURS` | `24` | Alert when a location has sent nothing for this long. Use `48` with the CircuitPython firmware (see below) |
 | `WEEKLY_DAY`, `WEEKLY_TIME` | `sun`, `18:00` | When the weekly summary goes out |
 | `PUID`, `PGID` | `1000` | User and group the container runs as (never root) |
 | `INFLUX_URL`, `INFLUX_TOKEN`, `INFLUX_ORG_ID`, `INFLUX_BUCKET` | | Only for the one-time import |
+
+ntfy is optional: leave both `NTFY_HOST` and `NTFY_TOPIC` empty to turn the
+dashboard's notifications off (setting only one of them refuses to start).
 
 The database lives in `data/humiditylid.db`.
 

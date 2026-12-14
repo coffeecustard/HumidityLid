@@ -295,9 +295,14 @@ def main(argv=None):
 
     db.init_db(db_path)
     app = make_app(token, db_path, no_data_hours=no_data_hours)
+    if settings["ntfy_url"] is None:
+        log.info("ntfy not configured; notifications off")
+        send = None
+    else:
+        send = notify.ntfy_sender(settings["ntfy_url"])
     checker = notify.Checker(
         db_path,
-        notify.ntfy_sender(settings["ntfy_url"]),
+        send,
         no_data_hours,
         settings["weekly_day"],
         settings["weekly_time"],

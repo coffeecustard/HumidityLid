@@ -55,13 +55,13 @@ def parse_settings(env):
     """Validate the notification settings. Raises SettingsError with a readable message."""
     host = (env.get("NTFY_HOST") or "").strip().rstrip("/")
     topic = (env.get("NTFY_TOPIC") or "").strip()
-    if not host:
-        raise SettingsError("NTFY_HOST is empty")
-    if not host.startswith(("http://", "https://")):
+    if bool(host) != bool(topic):
+        missing = "NTFY_TOPIC" if host else "NTFY_HOST"
+        raise SettingsError(f"{missing} is empty; set both NTFY_HOST and NTFY_TOPIC, "
+                            "or leave both empty to turn notifications off")
+    if host and not host.startswith(("http://", "https://")):
         raise SettingsError("NTFY_HOST must start with http:// or https://")
-    if not topic:
-        raise SettingsError("NTFY_TOPIC is empty")
-    if not TOPIC_RE.match(topic):
+    if topic and not TOPIC_RE.match(topic):
         raise SettingsError("NTFY_TOPIC may only use A-Z a-z 0-9 _ - (at most 64)")
     day = (env.get("WEEKLY_DAY") or "sun").strip().lower()[:3]
     if day not in WEEKDAYS:
@@ -70,7 +70,7 @@ def parse_settings(env):
     if not match:
         raise SettingsError("WEEKLY_TIME must be HH:MM (24 h)")
     return {
-        "ntfy_url": host + "/" + topic,
+        "ntfy_url": host + "/" + topic if host else None,  # None: notifications off
         "weekly_day": WEEKDAYS.index(day),
         "weekly_time": (int(match.group(1)), int(match.group(2))),
     }
@@ -189,7 +189,10 @@ def last_weekly_slot(now, weekday, hour, minute, tz=None):
 # ---------- checker ----------
 
 class Checker:
-    """One pass of all scheduled checks per run_once(now). Tests call it with a fake clock."""
+    """One pass of all scheduled checks per run_once(now). Tests call it with a fake clock.
+
+    send None means notifications are off: only the daily backup runs.
+    """
 
     def __init__(self, db_path, send, no_data_hours, weekly_day, weekly_time,
                  backup_dir=None, tz=None):
@@ -202,6 +205,9 @@ class Checker:
         self.tz = tz
 
     def run_once(self, now):
+        if self.send is None:
+            self._check_backup(now)
+            return
         conn = db.connect(self.db_path)
         try:
             locations = db.latest_status(conn)
