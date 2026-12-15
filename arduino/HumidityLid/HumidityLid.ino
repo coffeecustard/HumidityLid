@@ -7,6 +7,7 @@
 #include <SparkFun_MAX1704x_Fuel_Gauge_Arduino_Library.h>
 #include <esp_sleep.h>
 #include <esp_bt.h>
+#include <esp_sntp.h>
 #include <time.h>
 #include <math.h>
 
@@ -367,12 +368,19 @@ static bool connectWifi() {
   return true;
 }
 
+// Wait for an actual NTP answer. The system clock keeps running through deep
+// sleep, so after the first boot it is always past NTP_VALID_AFTER; checking
+// only that would post with the device's own drifting clock (seen running
+// hours fast), and the dashboard drops readings dated in the future.
 static bool syncTime(time_t& unixNow, uint64_t& monoAtSyncMs) {
+  sntp_set_sync_status(SNTP_SYNC_STATUS_RESET);
   configTime(0, 0, "pool.ntp.org", "time.nist.gov");
   uint32_t start = millis();
   while (true) {
+    // Reading COMPLETED resets the status, so read the time only after it.
+    bool synced = sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED;
     time_t t = time(nullptr);
-    if (t > NTP_VALID_AFTER) {
+    if (synced && t > NTP_VALID_AFTER) {
       unixNow      = t;
       monoAtSyncMs = monotonicMs();
       return true;
