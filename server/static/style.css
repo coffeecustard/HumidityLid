@@ -200,8 +200,12 @@ main > *, .card { min-width: 0; }
 .battery-icon { width: 40px; height: 22px; flex: none; }
 .battery-body { stroke: var(--text); }
 .battery-tip { fill: var(--text); }
-.battery-level { fill: var(--humidity); }
-.battery-level.low { fill: var(--critical); }
+.battery-level { fill: var(--muted); }
+/* Same four colours as the humidity gauge: green, yellow, orange, red. */
+.battery-level.battery-ok { fill: var(--dry); }
+.battery-level.battery-warning { fill: var(--watch); }
+.battery-level.battery-critical { fill: var(--warning); }
+.battery-level.battery-emergency { fill: var(--critical); }
 
 /* ---------- chart card ---------- */
 

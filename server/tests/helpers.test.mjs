@@ -12,6 +12,13 @@ const LEVELS = [
   { key: "critical", label: "Critical", from: 20 },
 ];
 
+// As served in /api/status battery_levels (readings.BATTERY_LEVELS).
+const BATTERY_LEVELS = [
+  { key: "warning", at_most: 30 },
+  { key: "critical", at_most: 15 },
+  { key: "emergency", at_most: 5 },
+];
+
 test("levelFor uses the levels it is given", () => {
   const cases = [[null, "none"], [undefined, "none"], [0, "dry"], [14.9, "dry"], [15, "watch"],
     [17.9, "watch"], [18, "warning"], [19.9, "warning"], [20, "critical"], [45, "critical"]];
@@ -90,7 +97,7 @@ const v = (value) => ({ value, ts: 0 });
 test("statusSummary formats a normal reading", () => {
   const s = app.statusSummary(entry(1000, {
     humidity: v(12.44), temperature: v(21.26), battery_pct: v(71.4), battery_voltage: v(3.891),
-  }), 1000 + 2 * 3600, 24, LEVELS, 30);
+  }), 1000 + 2 * 3600, 24, LEVELS, BATTERY_LEVELS);
   assert.equal(s.humidityText, "12.4%");
   assert.equal(s.level.key, "dry");
   assert.equal(s.stale, false);
@@ -98,7 +105,7 @@ test("statusSummary formats a normal reading", () => {
   assert.equal(s.batteryText, "71%");
   assert.equal(s.voltageText, "3.89 V");
   assert.equal(s.temperatureText, "21.3 °C");
-  assert.equal(s.batteryLow, false);
+  assert.equal(s.batteryLevel, "ok");
 });
 
 test("statusSummary flags old readings after NO_DATA_HOURS", () => {
@@ -120,11 +127,13 @@ test("statusSummary caps battery at 100 and handles missing values", () => {
   assert.equal(s.temperatureText, "–");
 });
 
-test("statusSummary marks battery low at or below the limit", () => {
-  const low = (pct) => app.statusSummary(entry(0, { battery_pct: v(pct) }), 0, 24, LEVELS, 30).batteryLow;
-  assert.equal(low(12), true);
-  assert.equal(low(30), true);
-  assert.equal(low(30.5), false);
+test("statusSummary picks the battery level at or below each limit", () => {
+  const level = (pct) =>
+    app.statusSummary(entry(0, { battery_pct: v(pct) }), 0, 24, LEVELS, BATTERY_LEVELS).batteryLevel;
+  const cases = [[93, "ok"], [30.5, "ok"], [30, "warning"], [15.5, "warning"], [15, "critical"],
+    [5.5, "critical"], [5, "emergency"], [0, "emergency"]];
+  for (const [pct, key] of cases) assert.equal(level(pct), key, String(pct));
+  assert.equal(app.statusSummary(entry(0, {}), 0, 24, LEVELS, BATTERY_LEVELS).batteryLevel, "none");
 });
 
 test("removedViews returns the views whose location is gone", () => {

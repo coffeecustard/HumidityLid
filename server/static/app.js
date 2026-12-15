@@ -15,6 +15,7 @@ const AGE_TICK_MS = 60 * 1000; // re-draw "x min ago" between refreshes
 // Half-circle gauge in the status card's SVG (viewBox 0 0 300 172).
 const GAUGE = { cx: 150, cy: 144, bandR: 138, trackR: 113, max: 30 };
 const BATTERY_FILL_WIDTH = 26; // px inside the battery icon at 100 %
+const BATTERY_MIN_FILL = 4; // px, so the level colour still shows at 0-5 %
 
 // ---------- chart ----------
 
@@ -283,7 +284,7 @@ function setText(el, selector, text) {
 
 function drawStatus(view, now) {
   const s = statusSummary(view.entry, now, status.no_data_hours, status.humidity_levels,
-    status.battery_low_pct);
+    status.battery_levels);
   const card = view.el.querySelector(".status-card");
   card.classList.toggle("stale", s.stale);
 
@@ -303,8 +304,9 @@ function drawStatus(view, now) {
   setText(card, ".gauge-level", s.level.label);
 
   const level = card.querySelector(".battery-level");
-  level.setAttribute("width", s.battery === null ? 0 : (BATTERY_FILL_WIDTH * s.battery) / 100);
-  level.classList.toggle("low", s.batteryLow);
+  level.setAttribute("width", s.battery === null ? 0
+    : Math.max(BATTERY_MIN_FILL, (BATTERY_FILL_WIDTH * s.battery) / 100));
+  level.setAttribute("class", "battery-level battery-" + s.batteryLevel);
   setText(card, ".battery-pct", s.batteryText);
   setText(card, ".battery-voltage", s.voltageText);
   setText(card, ".temperature", s.temperatureText);
