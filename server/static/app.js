@@ -283,7 +283,7 @@ function setText(el, selector, text) {
 
 function drawStatus(view, now) {
   const s = statusSummary(view.entry, now, status.no_data_hours, status.humidity_levels,
-    status.battery_low_pct);
+    status.battery_levels);
   const card = view.el.querySelector(".status-card");
   card.classList.toggle("stale", s.stale);
 
@@ -304,7 +304,7 @@ function drawStatus(view, now) {
 
   const level = card.querySelector(".battery-level");
   level.setAttribute("width", s.battery === null ? 0 : (BATTERY_FILL_WIDTH * s.battery) / 100);
-  level.classList.toggle("low", s.batteryLow);
+  level.setAttribute("class", "battery-level battery-" + s.batteryLevel);
   setText(card, ".battery-pct", s.batteryText);
   setText(card, ".battery-voltage", s.voltageText);
   setText(card, ".temperature", s.temperatureText);

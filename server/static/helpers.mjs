@@ -122,11 +122,22 @@ export function tooltipLines(p, col) {
 }
 
 /**
+ * The battery level key for pct: "ok" above every level, "none" without a reading,
+ * else the key of the lowest level pct is at or below (levels: status.battery_levels).
+ */
+export function batteryLevelFor(pct, levels) {
+  if (pct === null || pct === undefined) return "none";
+  let key = "ok";
+  for (const l of levels) if (pct <= l.at_most) key = l.key;
+  return key;
+}
+
+/**
  * Everything the status card shows for one /api/status location entry.
  * now: server time in seconds; noDataHours: when the last reading counts as old;
- * levels: status.humidity_levels; batteryLowPct: status.battery_low_pct (low at or below).
+ * levels: status.humidity_levels; batteryLevels: status.battery_levels.
  */
-export function statusSummary(entry, now, noDataHours, levels, batteryLowPct) {
+export function statusSummary(entry, now, noDataHours, levels, batteryLevels) {
   const value = (name) => {
     const v = entry.values && entry.values[name];
     return v ? v.value : null;
@@ -144,7 +155,7 @@ export function statusSummary(entry, now, noDataHours, levels, batteryLowPct) {
     ageText: "Last reading " + formatAge(ageSeconds),
     battery,
     batteryText: fmt(battery, 0, "%"),
-    batteryLow: battery !== null && battery <= batteryLowPct,
+    batteryLevel: batteryLevelFor(battery, batteryLevels || []),
     voltageText: fmt(value("battery_voltage"), 2, " V"),
     temperatureText: fmt(value("temperature"), 1, " °C"),
   };

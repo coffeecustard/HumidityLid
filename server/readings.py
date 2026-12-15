@@ -27,9 +27,17 @@ HUMIDITY_LEVELS = [
     {"key": "critical", "label": "Critical", "from": 20},
 ]
 
-# Battery is low at or below this (%), as the firmware's BATTERY_WARNING. The
-# page marks it low and the weekly summary reports it; both get it from here.
-BATTERY_LOW_PCT = 30
+# Battery levels, highest first: each applies at or below "at_most" (%), as the
+# firmware's BATTERY_WARNING / BATTERY_CRITICAL / BATTERY_EMERGENCY. Above the
+# first one the battery is fine. The dashboard colours the battery icon by them.
+BATTERY_LEVELS = [
+    {"key": "warning", "at_most": 30},
+    {"key": "critical", "at_most": 15},
+    {"key": "emergency", "at_most": 5},
+]
+
+# Battery is low at or below this (%): the weekly summary reports it.
+BATTERY_LOW_PCT = BATTERY_LEVELS[0]["at_most"]
 
 # Fields a reading may leave out without it being a problem. The CircuitPython
 # firmware omits the battery fields when the board has no battery monitor.
