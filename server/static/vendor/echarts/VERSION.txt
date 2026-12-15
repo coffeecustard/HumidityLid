@@ -1,0 +1,4 @@
+Apache ECharts 6.1.0
+Source: https://registry.npmjs.org/echarts/-/echarts-6.1.0.tgz (dist/echarts.min.js, LICENSE, NOTICE)
+npm integrity: sha512-q0yaFPggC9FUdsWH4blavRWFmxdrIodbkoKNAjJudAI6CA9gNPxHtV2RcZNEepZVlk4yvBYkOkbk6HIVpIyHZA==
+License: Apache-2.0 (see LICENSE and NOTICE)

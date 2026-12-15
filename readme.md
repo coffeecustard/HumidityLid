@@ -62,6 +62,8 @@ ESP32-C6 ──WiFi──► InfluxDB (bucket: humidity)   ← time series, buil
          └─WiFi──► ntfy       (topic: filament-humidity-monitor)   ← push alerts
 ```
 
+Alternative to InfluxDB: the **Lite Dashboard** in [`server/`](server/README.md), one small container with a phone-friendly page. It takes the same writes as InfluxDB, so the firmware does not change.
+
 ### InfluxDB
 
 - **Version:** 2.8.0, running in Docker (port `8086`)

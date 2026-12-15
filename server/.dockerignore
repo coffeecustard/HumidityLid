@@ -1,0 +1,9 @@
+# Only what the image needs (allow-list).
+*
+!requirements.txt
+!app.py
+!db.py
+!notify.py
+!readings.py
+!import_influx.py
+!static

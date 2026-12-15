@@ -15,3 +15,13 @@ error.log
 
 # Mac system files
 .DS_Store
+# Python
+__pycache__/
+.venv/
+
+# Lite dashboard runtime files
+server/.env
+server/data/
+server/ntfy-cache/
+server/influxdb-data/
+server/influxdb-config/

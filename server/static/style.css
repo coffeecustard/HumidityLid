@@ -1,0 +1,247 @@
+:root {
+  --bg: #f3f4f6;
+  --card: #ffffff;
+  --text: #111827;
+  --muted: #4b5563;
+  --border: #d1d5db;
+  --grid: #e5e7eb;
+  --button-active-bg: #111827;
+  --button-active-text: #ffffff;
+  --humidity: #1d5fd6;
+  --battery: #6b4fc0;
+  --watch: #c9a000;
+  --warning: #e8730c;
+  --critical: #d32f2f;
+  --slider: #e5e7eb;
+  --slider-handle: #4b5563;
+  --dry: #1e8a5a;
+  --track: #e5e7eb;
+  /* Level label text: darker than the band colours so it passes 4.5:1 on the card. */
+  --dry-text: #1b7a4f;
+  --watch-text: #806400;
+  --warning-text: #b45309;
+  --critical-text: #c62828;
+  --stale-bg: #fdecea;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1115;
+    --card: #1a1d23;
+    --text: #f3f4f6;
+    --muted: #9ca3af;
+    --border: #374151;
+    --grid: #2a2f38;
+    --button-active-bg: #f3f4f6;
+    --button-active-text: #111827;
+    --humidity: #5b9bff;
+    --battery: #a48bff;
+    --watch: #e3be2b;
+    --warning: #ff9440;
+    --critical: #ff5c5c;
+    --slider: #2a2f38;
+    --slider-handle: #9ca3af;
+    --dry: #34c27f;
+    --track: #2a2f38;
+    --dry-text: #4fd394;
+    --watch-text: #e3be2b;
+    --warning-text: #ff9a4d;
+    --critical-text: #ff7070;
+    --stale-bg: #3a1d1f;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  padding: 16px;
+}
+
+.page-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  max-width: 1200px;
+  margin: 8px auto 16px;
+}
+
+h1 { font-size: 1.6rem; margin: 0; }
+h2 { font-size: 1.15rem; margin: 0 0 12px; }
+
+main {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: grid;
+  gap: 24px;
+}
+
+.updated {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+  text-align: right;
+}
+
+.updated.failed { color: var(--critical-text); }
+
+p { margin: 0; }
+
+/* One column on a phone; status beside the chart on wider screens. */
+.location {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 860px) {
+  .location { grid-template-columns: minmax(280px, 1fr) minmax(0, 2.6fr); }
+}
+
+/* Grid items default to min-width: auto, which lets the chart canvas hold
+   the layout wider than a phone screen. */
+main > *, .card { min-width: 0; }
+
+.card {
+  background: var(--card);
+  border-radius: 20px;
+  padding: 20px;
+}
+
+.message { color: var(--muted); }
+
+.empty-card p { color: var(--muted); line-height: 1.5; }
+
+/* ---------- status card ---------- */
+
+.status-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.status-head h2 { margin: 0; font-size: 1.3rem; }
+
+.age { color: var(--muted); font-size: 0.95rem; }
+
+.age.stale {
+  color: var(--critical-text);
+  background: var(--stale-bg);
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.gauge {
+  display: block;
+  width: 100%;
+  max-width: 340px;
+  margin: 20px auto 0;
+  overflow: visible;
+}
+
+.band-dry { stroke: var(--dry); }
+.band-watch { stroke: var(--watch); }
+.band-warning { stroke: var(--warning); }
+.band-critical { stroke: var(--critical); }
+.gauge-track { stroke: var(--track); }
+.gauge-fill { stroke: var(--level-color, transparent); }
+
+.gauge-value {
+  fill: var(--text);
+  font-size: 50px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.gauge-level { fill: var(--level-text, var(--muted)); font-size: 20px; }
+
+.level-dry { --level-color: var(--dry); --level-text: var(--dry-text); }
+.level-watch { --level-color: var(--watch); --level-text: var(--watch-text); }
+.level-warning { --level-color: var(--warning); --level-text: var(--warning-text); }
+.level-critical { --level-color: var(--critical); --level-text: var(--critical-text); }
+
+/* An old reading must not look current. */
+.status-card.stale .gauge-fill,
+.status-card.stale .gauge-value,
+.status-card.stale .stats { opacity: 0.45; }
+
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--grid);
+}
+
+.stat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.stat-value {
+  font-size: 1.6rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.stat-label { color: var(--muted); font-size: 0.95rem; }
+
+.battery-icon { width: 40px; height: 22px; flex: none; }
+.battery-body { stroke: var(--text); }
+.battery-tip { fill: var(--text); }
+.battery-level { fill: var(--humidity); }
+.battery-level.low { fill: var(--critical); }
+
+/* ---------- chart card ---------- */
+
+.range-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.range-buttons button {
+  min-height: 44px;
+  min-width: 52px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.range-buttons button[aria-pressed="true"] {
+  background: var(--button-active-bg);
+  color: var(--button-active-text);
+  border-color: var(--button-active-bg);
+}
+
+.range-buttons button:focus-visible {
+  outline: 3px solid var(--humidity);
+  outline-offset: 2px;
+}
+
+.chart {
+  width: 100%;
+  height: 480px;
+  overflow: hidden;
+  /* Vertical swipes scroll the page; pinch and horizontal drags go to the chart. */
+  touch-action: pan-y;
+}
+
+.chart-empty { color: var(--muted); margin: 0; }
