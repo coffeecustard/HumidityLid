@@ -1,5 +1,7 @@
 # HumidityLid Lite Dashboard. One container, one SQLite file in /data.
 FROM python:3.13.18-slim-bookworm
+# Links the published image (ghcr.io) to this repository.
+LABEL org.opencontainers.image.source=https://github.com/coffeecustard/HumidityLid
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1

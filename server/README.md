@@ -29,8 +29,13 @@ of them, and after cutover both would want port 8086.
 
 On the NAS (Synology: over SSH, in a folder such as `/volume1/docker/humiditylid`):
 
-1. Copy this `server/` folder there.
-2. `cp .env.example .env` and fill it in (see [Settings](#settings)). Set
+1. Download the compose file and the settings template. The NAS needs only
+   these two files; the dashboard itself comes as a published image:
+   ```sh
+   curl -fsSLO https://raw.githubusercontent.com/coffeecustard/HumidityLid/main/server/docker-compose.yml
+   curl -fsSL -o .env https://raw.githubusercontent.com/coffeecustard/HumidityLid/main/server/.env.example
+   ```
+2. Fill in `.env` (see [Settings](#settings)). Set
    `WRITE_TOKEN` to the token in the device's `config.h` (`INFLUXDB_TOKEN`),
    `HOST_PORT=8086` so the device reaches the dashboard where it expects InfluxDB,
    and keep `COMPOSE_PROFILES=lite`.
@@ -54,7 +59,7 @@ dashboard service** by naming it (`up -d dashboard`, not a bare `up -d`), and do
 not run `docker compose down` in a folder that manages your InfluxDB or ntfy
 containers.
 
-1. Copy this folder to the NAS, `cp .env.example .env`, fill it in. Keep
+1. Download the two files as in step 1 above and fill in `.env`. Keep
    `HOST_PORT=8087` for now, because InfluxDB still has 8086. Point `NTFY_HOST`
    and `NTFY_TOPIC` at your existing ntfy (the values in `config.h`).
 2. Create `data/` as in step 3 above.
@@ -190,10 +195,16 @@ the device's buffer.
 ## Updating
 
 ```sh
-docker compose up -d --build dashboard
+docker compose pull dashboard
+docker compose up -d dashboard
 ```
 
-The database is in `data/` and survives rebuilds.
+CI publishes a new image to `ghcr.io/coffeecustard/humiditylid-dashboard`
+on every change to `main` that passes the tests, tagged `latest` and
+`sha-<commit>`. To stay on one version (or go back to one), replace `latest`
+in `docker-compose.yml` with a `sha-...` tag from the package page.
+
+The database is in `data/` and survives updates.
 
 ## Development
 
@@ -205,4 +216,12 @@ cd server
 python3 -m unittest discover -s tests -v      # Python tests
 node --test tests/*.test.mjs                  # page helper tests (Node.js, no npm)
 python3 tests/demo_data.py /tmp/hl-demo.db           # synthetic readings to try the page
+```
+
+To try a local change in the container, build it under the published name;
+compose then uses your build until the next `docker compose pull`:
+
+```sh
+docker build -t ghcr.io/coffeecustard/humiditylid-dashboard:latest .
+docker compose up -d dashboard
 ```

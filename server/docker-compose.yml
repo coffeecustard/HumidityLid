@@ -1,6 +1,6 @@
 # HumidityLid server stack. Pick ONE route with COMPOSE_PROFILES in .env:
 #
-#   lite    the dashboard (this folder) + ntfy. The ESP32 writes to the dashboard.
+#   lite    the dashboard (published image) + ntfy. The ESP32 writes to the dashboard.
 #   influx  InfluxDB 2.8 + ntfy, the original route.
 #
 # Run one, not both: the device writes to only one of them.
@@ -17,9 +17,9 @@ name: humiditylid-dashboard
 services:
   dashboard:
     profiles: [lite]
-    build: .
-    image: humiditylid-dashboard:local
-    pull_policy: build
+    # Published by CI from main (.github/workflows/server.yml). To stay on one
+    # version, replace latest with a sha-<commit> tag from the package page.
+    image: ghcr.io/coffeecustard/humiditylid-dashboard:latest
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"
     env_file: .env
